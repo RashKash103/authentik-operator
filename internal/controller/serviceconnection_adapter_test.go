@@ -238,10 +238,8 @@ func TestDockerConnectionRequestResolvesCertificates(t *testing.T) {
 	}
 }
 
-// Removing a certificate from the spec has to detach it in authentik. Leaving
-// the field out of the request would keep the old certificate in place, which
-// looks like the change was applied when it was not.
-func TestDockerConnectionRequestClearsRemovedCertificates(t *testing.T) {
+// A new connection with no certificates declared is created without them.
+func TestDockerConnectionRequestForNewConnectionHasNoCertificates(t *testing.T) {
 	conn := &authentikv1alpha1.DockerServiceConnection{
 		Spec: authentikv1alpha1.DockerServiceConnectionSpec{URL: "https://docker:2376"},
 	}
@@ -254,10 +252,52 @@ func TestDockerConnectionRequestClearsRemovedCertificates(t *testing.T) {
 	}
 
 	if !req.TlsVerification.IsSet() || req.TlsVerification.Get() != nil {
-		t.Error("tlsVerification must be sent as an explicit null so authentik detaches it")
+		t.Error("tlsVerification must be an explicit null for a new connection that declares none")
 	}
 	if !req.TlsAuthentication.IsSet() || req.TlsAuthentication.Get() != nil {
-		t.Error("tlsAuthentication must be sent as an explicit null so authentik detaches it")
+		t.Error("tlsAuthentication must be an explicit null for a new connection that declares none")
+	}
+}
+
+// An adopted connection whose manifest leaves local and the certificates out
+// must keep them, rather than turning remote or losing its TLS settings.
+func TestServiceConnectionRequestsKeepUndeclaredFields(t *testing.T) {
+	k8s := &authentikv1alpha1.KubernetesServiceConnection{}
+	k8s.Name = "cluster"
+	k8sAdapter := &kubernetesServiceConnectionAdapter{
+		client: &stubAuthentikClient{},
+		conn:   k8s,
+		observed: &api.KubernetesServiceConnection{
+			Pk: "uuid", Name: "cluster", Local: ptrBool(true),
+		},
+	}
+	if !k8sAdapter.buildRequest().GetLocal() {
+		t.Error("kubernetes connection: local was reset; an undeclared local must be kept")
+	}
+
+	docker := &authentikv1alpha1.DockerServiceConnection{}
+	docker.Name = "docker"
+	verification, authentication := "verify-uuid", "auth-uuid"
+	dockerAdapter := &dockerServiceConnectionAdapter{
+		client: &stubAuthentikClient{},
+		kube:   referenceFixture(t, "default"),
+		conn:   docker,
+		observed: &api.DockerServiceConnection{
+			Pk: "uuid", Name: "docker", Url: "https://docker.example.com:2376", Local: ptrBool(false),
+			TlsVerification:   *api.NewNullableString(&verification),
+			TlsAuthentication: *api.NewNullableString(&authentication),
+		},
+	}
+	req, err := dockerAdapter.buildRequest(context.Background())
+	if err != nil {
+		t.Fatalf("docker buildRequest: %v", err)
+	}
+	if req.Url != "https://docker.example.com:2376" {
+		t.Errorf("docker connection: url = %q; an undeclared url must be kept", req.Url)
+	}
+	if req.GetTlsVerification() != verification || req.GetTlsAuthentication() != authentication {
+		t.Errorf("docker connection: TLS references = %q/%q; undeclared ones must be kept",
+			req.GetTlsVerification(), req.GetTlsAuthentication())
 	}
 }
 

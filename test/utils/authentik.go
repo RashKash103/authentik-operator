@@ -94,3 +94,102 @@ func WaitForOAuth2SubMode(
 	t.Fatalf("timed out after %s waiting for provider %d to report subMode %q; last saw %q",
 		timeout, pk, want, last)
 }
+
+// CreateProxyProvider creates a proxy provider directly in authentik, as an
+// administrator would in the UI, so a test can adopt something the operator
+// never created.
+func CreateProxyProvider(
+	t *testing.T, ctx context.Context, c authentik.Client,
+	name, authorizationFlow, invalidationFlow, externalHost string, mode api.ProxyMode,
+) int32 {
+	t.Helper()
+
+	authz, err := c.ResolveFlow(ctx, authorizationFlow)
+	if err != nil {
+		t.Fatalf("resolving flow %q: %v", authorizationFlow, err)
+	}
+	invalidation, err := c.ResolveFlow(ctx, invalidationFlow)
+	if err != nil {
+		t.Fatalf("resolving flow %q: %v", invalidationFlow, err)
+	}
+
+	req := api.NewProxyProviderRequest(name, authz, invalidation, externalHost)
+	req.SetMode(mode)
+
+	created, resp, err := c.API().ProvidersAPI.ProvidersProxyCreate(ctx).
+		ProxyProviderRequest(*req).Execute()
+	if err != nil {
+		t.Fatalf("creating proxy provider %q out of band: %v",
+			name, authentik.MapResponseError("create proxy provider", resp, err))
+	}
+	return created.Pk
+}
+
+// GetProxyProvider reads a proxy provider directly from authentik.
+func GetProxyProvider(t *testing.T, ctx context.Context, c authentik.Client, pk int32) *api.ProxyProvider {
+	t.Helper()
+
+	provider, resp, err := c.API().ProvidersAPI.ProvidersProxyRetrieve(ctx, pk).Execute()
+	if err != nil {
+		t.Fatalf("reading proxy provider %d: %v",
+			pk, authentik.MapResponseError("read proxy provider", resp, err))
+	}
+	return provider
+}
+
+// DeleteProxyProviderIfPresent removes a proxy provider directly in authentik,
+// tolerating one that is already gone. Tests register it as cleanup so an
+// object created out of band never outlives the run.
+func DeleteProxyProviderIfPresent(t *testing.T, ctx context.Context, c authentik.Client, pk int32) {
+	t.Helper()
+
+	resp, err := c.API().ProvidersAPI.ProvidersProxyDestroy(ctx, pk).Execute()
+	if err != nil && !authentik.IsNotFound(authentik.MapResponseError("delete proxy provider", resp, err)) {
+		t.Logf("deleting proxy provider %d: %v", pk, authentik.MapResponseError("delete proxy provider", resp, err))
+	}
+}
+
+// CreateApplication creates an application directly in authentik, as an
+// administrator would in the UI, so a test can adopt something the operator
+// never created.
+func CreateApplication(t *testing.T, ctx context.Context, c authentik.Client, name, slug string) {
+	t.Helper()
+
+	_, resp, err := c.API().CoreAPI.CoreApplicationsCreate(ctx).
+		ApplicationRequest(*api.NewApplicationRequest(name, slug)).Execute()
+	if err != nil {
+		t.Fatalf("creating application %q out of band: %v",
+			slug, authentik.MapResponseError("create application", resp, err))
+	}
+}
+
+// ApplicationExists reports whether an application with this slug exists in
+// authentik.
+func ApplicationExists(t *testing.T, ctx context.Context, c authentik.Client, slug string) bool {
+	t.Helper()
+
+	_, resp, err := c.API().CoreAPI.CoreApplicationsRetrieve(ctx, slug).Execute()
+	if err == nil {
+		return true
+	}
+	mapped := authentik.MapResponseError("read application", resp, err)
+	if authentik.IsNotFound(mapped) {
+		return false
+	}
+	t.Fatalf("reading application %q: %v", slug, mapped)
+	return false
+}
+
+// DeleteApplicationIfPresent removes an application directly in authentik,
+// tolerating one that is already gone. Tests register it as cleanup so an
+// object created out of band never outlives the run.
+func DeleteApplicationIfPresent(t *testing.T, ctx context.Context, c authentik.Client, slug string) {
+	t.Helper()
+
+	resp, err := c.API().CoreAPI.CoreApplicationsDestroy(ctx, slug).Execute()
+	if err != nil {
+		if mapped := authentik.MapResponseError("delete application", resp, err); !authentik.IsNotFound(mapped) {
+			t.Logf("deleting application %q: %v", slug, mapped)
+		}
+	}
+}

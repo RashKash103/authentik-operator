@@ -196,6 +196,14 @@ func conditionsOf(obj client.Object) ([]metav1.Condition, error) {
 		return o.Status.Conditions, nil
 	case *authentikv1alpha1.CertificateKeyPair:
 		return o.Status.Conditions, nil
+	case *authentikv1alpha1.Outpost:
+		return o.Status.Conditions, nil
+	case *authentikv1alpha1.KubernetesServiceConnection:
+		return o.Status.Conditions, nil
+	case *authentikv1alpha1.DockerServiceConnection:
+		return o.Status.Conditions, nil
+	case *authentikv1alpha1.PolicyBinding:
+		return o.Status.Conditions, nil
 	default:
 		return nil, fmt.Errorf("no condition accessor for %T", obj)
 	}
@@ -276,4 +284,54 @@ func WaitForGenerationSynced(
 
 	t.Fatalf("timed out after %s waiting for %s to reconcile generation %d; observed: %s",
 		timeout, key, obj.GetGeneration(), FormatConditions(last))
+}
+
+// ForceReconcile makes the operator reconcile obj again and waits until it
+// has, by changing an annotation and watching status.lastSyncedTime move.
+//
+// An annotation does not bump metadata.generation, so the observedGeneration
+// check WaitForGenerationSynced relies on cannot see this reconcile; the sync
+// timestamp can. It has one-second resolution, so the wait starts a second
+// after the previous sync to make sure a new one is distinguishable.
+func ForceReconcile(
+	t *testing.T,
+	ctx context.Context,
+	c client.Client,
+	obj client.Object,
+	status func() *authentikv1alpha1.ManagedResourceStatus,
+	timeout time.Duration,
+) {
+	t.Helper()
+
+	key := client.ObjectKeyFromObject(obj)
+	if err := c.Get(ctx, key, obj); err != nil {
+		t.Fatalf("getting %s: %v", key, err)
+	}
+	var previous time.Time
+	if ts := status().LastSyncedTime; ts != nil {
+		previous = ts.Time
+	}
+	time.Sleep(1100 * time.Millisecond)
+
+	annotations := obj.GetAnnotations()
+	if annotations == nil {
+		annotations = map[string]string{}
+	}
+	annotations["e2e.authentik.k8s.rka.sh/reconcile"] = time.Now().Format(time.RFC3339Nano)
+	obj.SetAnnotations(annotations)
+	if err := c.Update(ctx, obj); err != nil {
+		t.Fatalf("annotating %s to force a reconcile: %v", key, err)
+	}
+
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		if err := c.Get(ctx, key, obj); err != nil {
+			t.Fatalf("getting %s: %v", key, err)
+		}
+		if ts := status().LastSyncedTime; ts != nil && ts.After(previous) {
+			return
+		}
+		time.Sleep(time.Second)
+	}
+	t.Fatalf("timed out after %s waiting for %s to reconcile again", timeout, key)
 }

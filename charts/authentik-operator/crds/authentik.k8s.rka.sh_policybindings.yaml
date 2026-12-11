@@ -1,0 +1,326 @@
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.19.0
+  name: policybindings.authentik.k8s.rka.sh
+spec:
+  group: authentik.k8s.rka.sh
+  names:
+    kind: PolicyBinding
+    listKind: PolicyBindingList
+    plural: policybindings
+    shortNames:
+    - akpb
+    singular: policybinding
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.targetSlug
+      name: Application
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.remoteID
+      name: Binding
+      priority: 1
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: |-
+          PolicyBinding attaches a group, a user or a policy to an application in
+          authentik, deciding who may use it. Groups, users and policies are
+          referenced, never created or changed.
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: |-
+              PolicyBindingSpec defines a binding in authentik: a group, a user or a
+              policy attached to an application, deciding who may use it.
+            properties:
+              adoptionPolicy:
+                allOf:
+                - enum:
+                  - FailOnConflict
+                  - AdoptExisting
+                - enum:
+                  - FailOnConflict
+                  - AdoptExisting
+                default: FailOnConflict
+                description: |-
+                  AdoptionPolicy controls what happens when the target already has a
+                  binding for the same group, user or policy that this resource did not
+                  create.
+                type: string
+              connectionRef:
+                description: ConnectionRef selects the authentik instance this binding
+                  lives in.
+                properties:
+                  kind:
+                    default: AuthentikConnection
+                    description: Kind of connection object being referenced.
+                    enum:
+                    - AuthentikConnection
+                    - ClusterAuthentikConnection
+                    type: string
+                  name:
+                    description: Name of the connection object.
+                    minLength: 1
+                    type: string
+                required:
+                - name
+                type: object
+              deletionPolicy:
+                allOf:
+                - enum:
+                  - Delete
+                  - Orphan
+                - enum:
+                  - Delete
+                  - Orphan
+                description: |-
+                  DeletionPolicy controls whether deleting this resource deletes the
+                  binding in authentik. Left unset, a binding this resource created is
+                  deleted with it, and an adopted one is left in place; see
+                  status.effectiveDeletionPolicy.
+                type: string
+              enabled:
+                description: |-
+                  Enabled switches the binding on or off without deleting it. Left unset,
+                  authentik's value is kept; new bindings are enabled.
+                type: boolean
+              failureResult:
+                description: |-
+                  FailureResult is the result used when the policy fails to run: true
+                  grants access, false denies it. Left unset, authentik's value is kept;
+                  new bindings deny.
+                type: boolean
+              group:
+                description: Group grants access to members of an existing group.
+                properties:
+                  existingName:
+                    description: ExistingName is the group's name in authentik.
+                    maxLength: 150
+                    minLength: 1
+                    type: string
+                required:
+                - existingName
+                type: object
+              negate:
+                description: |-
+                  Negate inverts the binding's result. Left unset, authentik's value is
+                  kept; new bindings are not negated.
+                type: boolean
+              order:
+                description: |-
+                  Order positions this binding among the target's bindings; lower runs
+                  first. Left unset, a new binding gets 0 and an adopted one keeps its
+                  order.
+                format: int32
+                type: integer
+              policy:
+                description: |-
+                  Policy attaches an existing policy, which decides access by its own
+                  rules.
+                properties:
+                  existingName:
+                    description: ExistingName is the policy's name in authentik.
+                    maxLength: 255
+                    minLength: 1
+                    type: string
+                required:
+                - existingName
+                type: object
+              target:
+                description: Target is the object the binding controls access to.
+                properties:
+                  application:
+                    description: Application the binding applies to.
+                    properties:
+                      existingSlug:
+                        description: |-
+                          ExistingSlug is the slug of an application that already exists in
+                          authentik and is not managed by an Application resource here.
+                        maxLength: 50
+                        minLength: 1
+                        type: string
+                      name:
+                        description: Name of an Application resource in this namespace.
+                        maxLength: 253
+                        minLength: 1
+                        type: string
+                    type: object
+                    x-kubernetes-validations:
+                    - message: set exactly one of name or existingSlug
+                      rule: has(self.name) != has(self.existingSlug)
+                required:
+                - application
+                type: object
+              timeout:
+                description: |-
+                  Timeout is how many seconds a policy may run before it is stopped. Only
+                  meaningful for a policy binding. Left unset, authentik's value is kept.
+                format: int32
+                minimum: 0
+                type: integer
+              user:
+                description: User grants access to one existing user.
+                properties:
+                  existingUsername:
+                    description: ExistingUsername is the user's username in authentik.
+                    maxLength: 150
+                    minLength: 1
+                    type: string
+                required:
+                - existingUsername
+                type: object
+            required:
+            - connectionRef
+            - target
+            type: object
+            x-kubernetes-validations:
+            - message: set exactly one of group, user or policy
+              rule: '[has(self.group), has(self.user), has(self.policy)].filter(x,
+                x).size() == 1'
+          status:
+            description: PolicyBindingStatus defines the observed state of PolicyBinding.
+            properties:
+              adopted:
+                description: |-
+                  Adopted records that this resource took over a pre-existing authentik
+                  object rather than creating it. Once set it stays set, even if the
+                  object is later deleted in authentik and recreated.
+                type: boolean
+              authentikURL:
+                description: |-
+                  AuthentikURL is the instance this object was reconciled against.
+
+                  A reference from another namespace compares this against its own
+                  connection and refuses a mismatch. It matters more here than for a UUID:
+                  providers are keyed by a small integer, so a primary key from a different
+                  authentik will very likely name some other provider rather than fail.
+                type: string
+              conditions:
+                description: Conditions describe the current state of the resource.
+                items:
+                  description: Condition contains details for one aspect of the current
+                    state of this API Resource.
+                  properties:
+                    lastTransitionTime:
+                      description: |-
+                        lastTransitionTime is the last time the condition transitioned from one status to another.
+                        This should be when the underlying condition changed.  If that is not known, then using the time when the API field changed is acceptable.
+                      format: date-time
+                      type: string
+                    message:
+                      description: |-
+                        message is a human readable message indicating details about the transition.
+                        This may be an empty string.
+                      maxLength: 32768
+                      type: string
+                    observedGeneration:
+                      description: |-
+                        observedGeneration represents the .metadata.generation that the condition was set based upon.
+                        For instance, if .metadata.generation is currently 12, but the .status.conditions[x].observedGeneration is 9, the condition is out of date
+                        with respect to the current state of the instance.
+                      format: int64
+                      minimum: 0
+                      type: integer
+                    reason:
+                      description: |-
+                        reason contains a programmatic identifier indicating the reason for the condition's last transition.
+                        Producers of specific condition types may define expected values and meanings for this field,
+                        and whether the values are considered a guaranteed API.
+                        The value should be a CamelCase string.
+                        This field may not be empty.
+                      maxLength: 1024
+                      minLength: 1
+                      pattern: ^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$
+                      type: string
+                    status:
+                      description: status of the condition, one of True, False, Unknown.
+                      enum:
+                      - "True"
+                      - "False"
+                      - Unknown
+                      type: string
+                    type:
+                      description: type of condition in CamelCase or in foo.example.com/CamelCase.
+                      maxLength: 316
+                      pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$
+                      type: string
+                  required:
+                  - lastTransitionTime
+                  - message
+                  - reason
+                  - status
+                  - type
+                  type: object
+                type: array
+                x-kubernetes-list-map-keys:
+                - type
+                x-kubernetes-list-type: map
+              effectiveDeletionPolicy:
+                description: |-
+                  EffectiveDeletionPolicy is what will happen to the authentik object when
+                  this resource is deleted: spec.deletionPolicy when set, otherwise Orphan
+                  for an adopted object and Delete for one this resource created.
+                enum:
+                - Delete
+                - Orphan
+                type: string
+              lastSyncedTime:
+                description: LastSyncedTime is when the resource last reconciled successfully.
+                format: date-time
+                type: string
+              observedGeneration:
+                description: ObservedGeneration is the .metadata.generation this status
+                  reflects.
+                format: int64
+                type: integer
+              remoteID:
+                description: |-
+                  RemoteID is authentik's own identifier for the managed object. Its shape
+                  differs by kind: a numeric primary key for providers, the slug for an
+                  application, and a UUID for everything else.
+
+                  Once set this is the authoritative handle for the object. Lookups prefer
+                  it over the name, so that renaming the object on either side does not
+                  cause the operator to lose track of it and create a duplicate.
+                type: string
+              remoteName:
+                description: RemoteName is the name or slug last observed in authentik.
+                  Informational.
+                type: string
+              targetSlug:
+                description: TargetSlug is the slug of the application the binding
+                  is attached to.
+                type: string
+            type: object
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}

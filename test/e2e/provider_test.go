@@ -27,6 +27,8 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
+	api "goauthentik.io/api/v3"
+
 	authentikv1alpha1 "rka.sh/authentik-operator/api/v1alpha1"
 	"rka.sh/authentik-operator/test/utils"
 )
@@ -169,6 +171,8 @@ func TestApplicationWaitsForItsProvider(t *testing.T) {
 	app := &authentikv1alpha1.Application{
 		ObjectMeta: metav1.ObjectMeta{Name: "ordered", Namespace: ns},
 		Spec: authentikv1alpha1.ApplicationSpec{
+			// Access control is not what this test is about.
+			Access:        publicAccess(),
 			ConnectionRef: authentikv1alpha1.ConnectionReference{Name: "primary"},
 			Slug:          utils.UniqueName(ns, "ordered-app"),
 			Name:          "Ordered App",
@@ -327,6 +331,8 @@ func TestSAMLProviderAndApplication(t *testing.T) {
 	app := &authentikv1alpha1.Application{
 		ObjectMeta: metav1.ObjectMeta{Name: "saml-bound", Namespace: ns},
 		Spec: authentikv1alpha1.ApplicationSpec{
+			// Access control is not what this test is about.
+			Access:        publicAccess(),
 			ConnectionRef: authentikv1alpha1.ConnectionReference{Name: "primary"},
 			Slug:          utils.UniqueName(ns, "saml-bound"),
 			Name:          "SAML Bound",
@@ -378,6 +384,54 @@ func TestProxyProviderCreates(t *testing.T) {
 		t.Fatal("expected status.providerID once Ready")
 	}
 	t.Logf("proxy provider created as %d", *provider.Status.ProviderID)
+}
+
+// TestAdoptingForwardSingleProviderKeepsItsMode adopts a forward_single proxy
+// provider created outside the operator and checks it is still forward_single
+// afterwards. When mode was defaulted to proxy, a manifest that left it out
+// switched an adopted provider to proxy mode on the first reconcile, breaking
+// forward authentication for its application.
+func TestAdoptingForwardSingleProviderKeepsItsMode(t *testing.T) {
+	cfg, c := setup(t)
+	ctx := context.Background()
+	ns := newConnection(t, ctx, c, cfg)
+	akClient := utils.NewAuthentikClient(t, cfg.AuthentikURL, cfg.AuthentikToken)
+
+	name := utils.UniqueName(ns, "forward-adopt")
+	pk := utils.CreateProxyProvider(t, ctx, akClient, name,
+		defaultAuthorizationFlow, defaultInvalidationFlow,
+		"https://forward.example.com", api.PROXYMODE_FORWARD_SINGLE)
+	t.Cleanup(func() { utils.DeleteProxyProviderIfPresent(t, context.Background(), akClient, pk) })
+
+	provider := &authentikv1alpha1.ProxyProvider{
+		ObjectMeta: metav1.ObjectMeta{Name: "forward-adopt", Namespace: ns},
+		Spec: authentikv1alpha1.ProxyProviderSpec{
+			ProviderCommonSpec: authentikv1alpha1.ProviderCommonSpec{
+				ConnectionRef:     authentikv1alpha1.ConnectionReference{Name: "primary"},
+				Name:              name,
+				AuthorizationFlow: authentikv1alpha1.FlowReference{Name: flowAuthorization},
+				InvalidationFlow:  authentikv1alpha1.FlowReference{Name: flowInvalidation},
+				Adoption:          authentikv1alpha1.AdoptionPolicyAdoptExisting,
+			},
+			ExternalHost: "https://forward.example.com",
+			Mode:         authentikv1alpha1.ProxyModeForwardSingle,
+		},
+	}
+	if err := c.Create(ctx, provider); err != nil {
+		t.Fatalf("creating proxy provider: %v", err)
+	}
+	utils.WaitForCondition(t, ctx, c, provider,
+		authentikv1alpha1.ConditionReady, metav1.ConditionTrue, readyTimeout)
+
+	if provider.Status.ProviderID == nil || *provider.Status.ProviderID != pk {
+		t.Fatalf("expected to adopt provider %d, status reports %v", pk, provider.Status.ProviderID)
+	}
+	if !provider.Status.Adopted {
+		t.Error("expected status.adopted to record that a pre-existing provider was taken over")
+	}
+	if got := utils.GetProxyProvider(t, ctx, akClient, pk).GetMode(); got != api.PROXYMODE_FORWARD_SINGLE {
+		t.Errorf("adopting changed the provider's mode to %q; it must stay forward_single", got)
+	}
 }
 
 // TestProviderDriftIsCorrected mutates the authentik object out of band and
@@ -467,4 +521,11 @@ func TestProviderRecreatedWhenDeletedRemotely(t *testing.T) {
 		t.Errorf("status still reports the deleted primary key %d", originalID)
 	}
 	t.Logf("recreated as %d after the original was deleted remotely", *provider.Status.ProviderID)
+}
+
+// publicAccess opts an Application out of the binding requirement, for tests
+// about something other than access control.
+func publicAccess() *authentikv1alpha1.ApplicationAccess {
+	public := true
+	return &authentikv1alpha1.ApplicationAccess{Public: &public}
 }

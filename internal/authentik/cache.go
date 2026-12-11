@@ -27,6 +27,12 @@ const (
 	KindProvider RefKind = "provider"
 	// KindServiceConnection is an outpost service connection, addressed by name and resolved to a UUID.
 	KindServiceConnection RefKind = "service-connection"
+	// KindGroup is a group, addressed by name and resolved to a UUID.
+	KindGroup RefKind = "group"
+	// KindUser is a user, addressed by username and resolved to an integer primary key.
+	KindUser RefKind = "user"
+	// KindPolicy is a policy of any type, addressed by name and resolved to a UUID.
+	KindPolicy RefKind = "policy"
 )
 
 // String returns the kind as a plain string, for use in messages.

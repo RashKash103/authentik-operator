@@ -40,6 +40,10 @@ import (
 // Applications waiting on it instead of every Application in the cluster.
 const applicationProviderIndexKey = ".spec.providerRefs"
 
+// applicationSlugIndexKey indexes Applications by slug, so a binding that
+// names an existing application by slug can find a resource managing it.
+const applicationSlugIndexKey = ".spec.slug"
+
 // ApplicationReconciler reconciles an Application.
 type ApplicationReconciler struct {
 	client.Client
@@ -54,6 +58,7 @@ type ApplicationReconciler struct {
 // +kubebuilder:rbac:groups=authentik.k8s.rka.sh,resources=applications/status,verbs=get;update;patch
 // +kubebuilder:rbac:groups=authentik.k8s.rka.sh,resources=applications/finalizers,verbs=update
 // +kubebuilder:rbac:groups=authentik.k8s.rka.sh,resources=oauth2providers,verbs=get;list;watch
+// +kubebuilder:rbac:groups=authentik.k8s.rka.sh,resources=policybindings,verbs=get;list;watch
 // +kubebuilder:rbac:groups="",resources=events,verbs=create;patch
 
 // Reconcile brings one Application in line with authentik.
@@ -99,6 +104,7 @@ func (r *ApplicationReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 	}
 	outcome, err := Sync(ctx, SyncRequest{
 		Object: &app, Adapter: adapter, Recorder: r.Recorder, Scheme: r.Scheme,
+		Cluster: akClient.Cluster(),
 	})
 	if err != nil {
 		return r.fail(ctx, &app, err)
@@ -106,9 +112,15 @@ func (r *ApplicationReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 
 	r.recordIdentity(&app, outcome, adapter)
 
-	MarkReady(&app.Status.Conditions, app.Generation)
+	result := r.markAccess(&app, adapter)
 	if err := r.Status().Update(ctx, &app); err != nil {
 		return ctrl.Result{}, client.IgnoreNotFound(err)
+	}
+	if result.RequeueAfter > 0 {
+		// Bindings are usually created by PolicyBinding resources, whose
+		// changes enqueue this application; the requeue catches bindings made
+		// in authentik directly.
+		return result, nil
 	}
 
 	logger.V(1).Info("reconciled application",
@@ -205,14 +217,54 @@ func (r *ApplicationReconciler) recordIdentity(
 	status.RemoteName = adapter.DesiredName()
 	status.AuthentikURL = adapter.client.BaseURL()
 	status.Adopted = status.Adopted || outcome.Adopted
+	status.EffectiveDeletionPolicy = app.DeletionPolicy()
 	now := metav1.Now()
 	status.LastSyncedTime = &now
 
-	app.Status.ProviderID = adapter.providerID
-	app.Status.BackchannelProviderIDs = adapter.backchannelProviderIDs
+	// Report what authentik holds, not what was declared: a withheld provider
+	// is not attached, and status must not say it is.
+	app.Status.ProviderID = nil
+	app.Status.BackchannelProviderIDs = nil
+	if adapter.observed != nil {
+		app.Status.ProviderID = adapter.observed.Provider.Get()
+		app.Status.BackchannelProviderIDs = adapter.observed.BackchannelProviders
+	}
+	enabled := adapter.enabledBindings
+	app.Status.EnabledBindings = &enabled
 	if adapter.observed != nil {
 		app.Status.LaunchURL = adapter.observed.GetLaunchUrl()
 	}
+}
+
+// markAccess sets Ready from the application's access state after a
+// successful sync.
+//
+// The sync itself succeeded, so Synced is true in every case. Ready answers a
+// different question: is the application usable as declared? A restricted
+// application with no enabled binding is not, whether that means nobody can
+// use it yet or everybody can.
+func (r *ApplicationReconciler) markAccess(
+	app *authentikv1alpha1.Application, adapter *applicationAdapter,
+) ctrl.Result {
+	if !app.AccessRestricted() || adapter.enabledBindings > 0 {
+		MarkReady(&app.Status.Conditions, app.Generation)
+		return ctrl.Result{}
+	}
+
+	SetCondition(&app.Status.Conditions, authentikv1alpha1.ConditionSynced, metav1.ConditionTrue,
+		authentikv1alpha1.ReasonSucceeded, "", app.Generation)
+	if adapter.providerAttached() {
+		MarkNotReady(&app.Status.Conditions, authentikv1alpha1.ReasonAccessUnrestricted,
+			"the application has no enabled policy binding, so every user can use it. "+
+				"Bind a group, user or policy to it with a PolicyBinding, or set spec.access.public: true "+
+				"if that is intended", app.Generation)
+	} else {
+		MarkNotReady(&app.Status.Conditions, authentikv1alpha1.ReasonAccessPending,
+			"waiting for an enabled policy binding; the provider is attached once one exists, "+
+				"so the application is never open to every user. Create a PolicyBinding targeting it, "+
+				"or set spec.access.public: true", app.Generation)
+	}
+	return ctrl.Result{RequeueAfter: retryAfterFailure}
 }
 
 // fail records a failed reconcile and decides whether to retry.
@@ -249,6 +301,18 @@ func (r *ApplicationReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	); err != nil {
 		return err
 	}
+	if err := mgr.GetFieldIndexer().IndexField(
+		context.Background(), &authentikv1alpha1.Application{}, applicationSlugIndexKey,
+		func(obj client.Object) []string {
+			app, ok := obj.(*authentikv1alpha1.Application)
+			if !ok {
+				return nil
+			}
+			return []string{app.Spec.Slug}
+		},
+	); err != nil {
+		return err
+	}
 
 	// Watching the provider kinds is what turns "applied out of order" from a
 	// wait into a non-event: an Application whose provider does not exist yet
@@ -270,6 +334,12 @@ func (r *ApplicationReconciler) SetupWithManager(mgr ctrl.Manager) error {
 			&authentikv1alpha1.ProxyProvider{},
 			handler.EnqueueRequestsFromMapFunc(
 				r.applicationsForProvider(authentikv1alpha1.ProviderKindProxy)),
+		).
+		// A restricted application waits for its first binding before its
+		// provider is attached; a binding becoming ready is that signal.
+		Watches(
+			&authentikv1alpha1.PolicyBinding{},
+			handler.EnqueueRequestsFromMapFunc(r.applicationsForBinding),
 		).
 		Named("application").
 		Complete(r)
@@ -322,4 +392,31 @@ func (r *ApplicationReconciler) applicationsForProvider(
 		}
 		return requests
 	}
+}
+
+// applicationsForBinding maps a PolicyBinding to the Application it targets:
+// by resource name, or by slug for a binding that names an existing
+// application, which an Application resource elsewhere may still manage.
+func (r *ApplicationReconciler) applicationsForBinding(ctx context.Context, obj client.Object) []reconcile.Request {
+	binding, ok := obj.(*authentikv1alpha1.PolicyBinding)
+	if !ok {
+		return nil
+	}
+	target := binding.Spec.Target.Application
+	if target.Name != "" {
+		return []reconcile.Request{{NamespacedName: client.ObjectKey{
+			Namespace: binding.Namespace, Name: target.Name,
+		}}}
+	}
+
+	var list authentikv1alpha1.ApplicationList
+	if err := r.List(ctx, &list, client.MatchingFields{applicationSlugIndexKey: target.ExistingSlug}); err != nil {
+		log.FromContext(ctx).Error(err, "listing applications for policy binding", "binding", binding.Name)
+		return nil
+	}
+	requests := make([]reconcile.Request, 0, len(list.Items))
+	for i := range list.Items {
+		requests = append(requests, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(&list.Items[i])})
+	}
+	return requests
 }

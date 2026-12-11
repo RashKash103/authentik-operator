@@ -86,12 +86,14 @@ func (r *KubernetesServiceConnectionReconciler) Reconcile(ctx context.Context, r
 	adapter := &kubernetesServiceConnectionAdapter{client: akClient, conn: &conn, kubeconfig: kubeconfig}
 	outcome, err := Sync(ctx, SyncRequest{
 		Object: &conn, Adapter: adapter, Recorder: r.Recorder, Scheme: r.Scheme,
+		Cluster: akClient.Cluster(),
 	})
 	if err != nil {
 		return r.fail(ctx, &conn, err)
 	}
 
 	recordServiceConnectionIdentity(&conn.Status.ServiceConnectionStatus, outcome, adapter.DesiredName(), akClient.BaseURL())
+	conn.Status.EffectiveDeletionPolicy = conn.DeletionPolicy()
 
 	MarkReady(&conn.Status.Conditions, conn.Generation)
 	if err := r.Status().Update(ctx, &conn); err != nil {
@@ -235,12 +237,14 @@ func (r *DockerServiceConnectionReconciler) Reconcile(ctx context.Context, req c
 	adapter := &dockerServiceConnectionAdapter{client: akClient, kube: r.Client, refs: ReferenceScope{AuthentikURL: akClient.BaseURL(), Policy: r.References}, conn: &conn}
 	outcome, err := Sync(ctx, SyncRequest{
 		Object: &conn, Adapter: adapter, Recorder: r.Recorder, Scheme: r.Scheme,
+		Cluster: akClient.Cluster(),
 	})
 	if err != nil {
 		return r.fail(ctx, &conn, err)
 	}
 
 	recordServiceConnectionIdentity(&conn.Status.ServiceConnectionStatus, outcome, adapter.DesiredName(), akClient.BaseURL())
+	conn.Status.EffectiveDeletionPolicy = conn.DeletionPolicy()
 
 	MarkReady(&conn.Status.Conditions, conn.Generation)
 	if err := r.Status().Update(ctx, &conn); err != nil {

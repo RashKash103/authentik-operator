@@ -45,6 +45,36 @@ type applicationAdapter struct {
 	// observed holds the application as last read from authentik, so the
 	// controller can surface the resolved launch URL without re-fetching.
 	observed *api.Application
+
+	// enabledBindings is how many enabled bindings authentik holds for the
+	// application, counted before each update. A new application has none.
+	enabledBindings int32
+
+	// providerWithheld records that the declared provider was not attached
+	// because the application is restricted and has no binding yet.
+	providerWithheld bool
+}
+
+// providerAttached reports whether authentik already has any provider
+// attached to the application, primary or back-channel. Either is a way in:
+// an LDAP back-channel provider authenticates against the application's
+// bindings just as the primary one does.
+func (a *applicationAdapter) providerAttached() bool {
+	return a.observed != nil &&
+		(a.observed.Provider.Get() != nil || len(a.observed.BackchannelProviders) > 0)
+}
+
+// withholdProvider decides whether a restricted application must stay without
+// providers for now.
+//
+// An application with no provider cannot be signed in to. authentik lets
+// every user through an application that has no bindings, so attaching the
+// provider before a binding exists would open the application to everyone
+// for as long as that lasted. A provider already attached is never detached
+// here: that would be an outage, decided by a reconcile, for an application
+// that was open before the operator saw it.
+func (a *applicationAdapter) withholdProvider() bool {
+	return a.app.AccessRestricted() && a.enabledBindings == 0 && !a.providerAttached()
 }
 
 func (a *applicationAdapter) Kind() string { return "Application" }
@@ -59,6 +89,10 @@ func (a *applicationAdapter) Kind() string { return "Application" }
 func (a *applicationAdapter) DesiredName() string {
 	return a.app.Spec.Slug
 }
+
+// NameIgnoresCluster reports that an application's slug is never scoped: it
+// is part of the login URL and visible to users. See TestApplicationSlugIsNotScoped.
+func (a *applicationAdapter) NameIgnoresCluster() bool { return true }
 
 func (a *applicationAdapter) Exists(ctx context.Context, id string) (bool, error) {
 	const op = "retrieve application"
@@ -125,9 +159,18 @@ func (a *applicationAdapter) Create(ctx context.Context) (string, error) {
 func (a *applicationAdapter) Update(ctx context.Context, id string) (bool, error) {
 	const op = "update application"
 
-	// A full update rather than a partial one: the request is built from the
-	// complete spec every time, so sending it whole is what makes a field
-	// removed from the spec actually get cleared in authentik.
+	if a.observed != nil {
+		n, err := countEnabledBindings(ctx, a.client, a.observed.PbmUuid)
+		if err != nil {
+			return false, err
+		}
+		a.enabledBindings = n
+	}
+
+	// A full update, but not a destructive one: authentik keeps the current
+	// value of any field the request omits, and buildRequest omits every field
+	// the spec leaves unset. A field removed from the spec is therefore left as
+	// it is in authentik, not cleared. The preservation E2E tests hold this.
 	updated, resp, err := a.client.API().CoreAPI.CoreApplicationsUpdate(ctx, id).
 		ApplicationRequest(a.buildRequest()).Execute()
 	if err != nil {
@@ -155,22 +198,32 @@ func (a *applicationAdapter) buildRequest() api.ApplicationRequest {
 	spec := a.app.Spec
 	req := *api.NewApplicationRequest(a.app.ApplicationName(), spec.Slug)
 
-	if a.providerID != nil {
+	// A reference the spec leaves out is carried over from what authentik
+	// holds, never cleared. Clearing it would detach the provider of an
+	// application adopted with a minimal manifest, and the application would
+	// stop authenticating anyone. Omitting it from the full update would keep
+	// it too, but sending the observed value states the intent rather than
+	// relying on how authentik treats an absent field.
+	a.providerWithheld = false
+	switch {
+	case a.withholdProvider():
+		// Nothing is attached yet, and nothing will be until a binding
+		// exists. An omitted provider stays unset.
+		a.providerWithheld = a.providerID != nil
+	case a.providerID != nil:
 		req.SetProvider(*a.providerID)
-	} else {
-		// Explicitly null rather than omitted, so that removing providerRef
-		// from the spec detaches the provider instead of leaving the previous
-		// one attached forever.
-		req.SetProviderNil()
+	case a.observed != nil && a.observed.Provider.IsSet():
+		req.Provider = a.observed.Provider
 	}
 
-	// Always sent, empty included, so that removing a back-channel reference
-	// from the spec detaches it.
-	backchannel := a.backchannelProviderIDs
-	if backchannel == nil {
-		backchannel = []int32{}
+	switch {
+	case a.withholdProvider():
+		a.providerWithheld = a.providerWithheld || len(a.backchannelProviderIDs) > 0
+	case len(a.app.Spec.BackchannelProviderRefs) > 0:
+		req.SetBackchannelProviders(a.backchannelProviderIDs)
+	case a.observed != nil:
+		req.SetBackchannelProviders(a.observed.BackchannelProviders)
 	}
-	req.SetBackchannelProviders(backchannel)
 
 	setIfNotEmpty(spec.MetaLaunchURL, req.SetMetaLaunchUrl)
 	setIfNotEmpty(spec.MetaIcon, req.SetMetaIcon)

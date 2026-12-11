@@ -42,6 +42,37 @@ else.
     the operator to one node and one replica — which is exactly what leader
     election exists to avoid.
 
+## Fields the manifest leaves out are left alone
+
+The operator owns the fields a manifest sets, and only those. A field left out
+keeps whatever value it has in authentik, whether an administrator set it in the
+UI or authentik chose it when the object was created. That is what makes
+adopting an existing configuration safe: a manifest can start with only the
+required fields and grow one field at a time.
+
+This holds for every kind, including the fields authentik requires on every
+update or replaces whole:
+
+| Kind | Left out of the manifest | Effect in authentik |
+| --- | --- | --- |
+| Application | `providerRef`, `backchannelProviderRefs` | Attached providers stay attached |
+| OAuth2Provider | `redirectURIs` | The existing redirect URIs are kept |
+| Outpost | `config`, or some of its keys | Undeclared keys are kept; declared keys are applied over them |
+| Outpost | `serviceConnectionRef` | The existing service connection stays |
+| Service connections | `local`, TLS key pairs, `url` | Kept as they are |
+
+No field has a schema default that is sent to authentik, so nothing changes
+behind a manifest's back. Required fields, such as a proxy provider's `mode`,
+have no default either: the manifest has to say what it means.
+
+!!! note "Removing a field from a manifest does not clear it"
+
+    Because an omitted field is left alone, deleting a line from a manifest
+    stops the operator managing that field but does not reset it in authentik.
+    To change a value, set the new one. To clear a reference such as an
+    application's provider, do it in authentik after removing it from the
+    manifest.
+
 ## Deletion deletes an ID, not a name
 
 ```go
@@ -58,6 +89,38 @@ Two consequences worth knowing:
 - **A resource that never reconciled deletes nothing.** An empty `remoteID`
   means no authentik object was created, so the finalizer is released
   immediately rather than guessing at a name.
+
+## What deletion does by default
+
+`deletionPolicy` decides whether deleting the resource also deletes the
+authentik object. Left unset, the answer depends on how the resource got the
+object:
+
+| How the object was acquired | `deletionPolicy` unset | `Delete` | `Orphan` |
+| --- | --- | --- | --- |
+| Created by this resource | Deleted | Deleted | Kept |
+| Adopted (`status.adopted: true`) | **Kept** | Deleted | Kept |
+
+An adopted object existed before the resource did, so removing the manifest
+leaves it where it was. `status.effectiveDeletionPolicy` shows which policy
+applies to each resource.
+
+`status.adopted` is set once and never cleared. An adopted object that is later
+deleted in authentik and recreated by the operator is still treated as adopted,
+because the safer mistake is to keep an object rather than delete it.
+
+!!! danger "GitOps pruning deletes resources"
+
+    With Flux `prune: true`, or Argo CD with pruning on, removing or renaming a
+    manifest deletes its custom resource. Under `Delete` that deletes the
+    authentik object too.
+
+    For an application, that also removes its policy bindings, which the
+    operator does not manage. If the manifest is then restored, the application
+    is recreated **with no bindings, and an application with no bindings is open
+    to every authenticated user**. Leave `deletionPolicy` unset on adopted
+    objects, or set `Orphan`, unless you have decided removal should really
+    delete them.
 
 ## Several operators, one authentik
 
@@ -110,6 +173,27 @@ that the recorded ID does not match. It then applies `adoptionPolicy`:
 
 See [ADR 0002](../decisions/0002-adoption-policy.md) for why the default is the
 strict one.
+
+!!! warning "Adoption cannot tell another operator's object from a stray one"
+
+    Nothing is written into authentik to say which operator manages an object;
+    `status.remoteID` on the custom resource is the only record. So
+    `AdoptExisting` will take over an object that another operator installation
+    manages, if it can find it by name.
+
+    `spec.cluster` on the connection prevents that for providers, outposts and
+    service connections, by giving each installation different names. It cannot
+    for applications, whose slugs are never scoped. The operator emits a
+    `Warning` event whenever it adopts without that separation:
+
+    | Event reason | When |
+    | --- | --- |
+    | `AdoptedWithoutClusterIdentity` | Adopted through a connection with no `spec.cluster` |
+    | `AdoptedUnscopedName` | Adopted an application, whatever the connection says |
+
+    With a single operator per authentik, these are expected and harmless.
+    With several, treat them as a takeover to investigate. See
+    [ADR 0003](../decisions/0003-ownership-without-markers.md).
 
 ## What is not covered
 

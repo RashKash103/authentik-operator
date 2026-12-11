@@ -18,7 +18,8 @@ spec:
     name: default
 
   adoptionPolicy: FailOnConflict   # default
-  deletionPolicy: Delete           # default
+  # deletionPolicy: unset deletes an application this resource created and
+  # keeps an adopted one. Set Delete or Orphan to choose explicitly.
 
   slug: grafana
   name: Grafana
@@ -183,16 +184,17 @@ authentik evaluates whether a user may see and use the application:
 
 :   The user passes only if **every** bound policy passes.
 
-!!! warning "This operator does not manage policy bindings"
+`policyEngineMode` sets how bindings combine; it creates none. Bind groups,
+users or policies to an application with `PolicyBinding` resources. See
+[Access control](access.md).
 
-    Policies, policy bindings, flows and stages are out of scope for
-    `v1alpha1`. `policyEngineMode` sets how existing bindings combine; it
-    creates none.
+!!! warning "No bindings means every user, unless the application is restricted"
 
-    An application with no bindings at all is visible to **every** authenticated
-    user regardless of this field. If you expect an application to be
-    restricted, bind a policy to it in authentik — the operator will not do it
-    and will not warn you.
+    authentik admits every user to an application with no bindings at all,
+    whatever `policyEngineMode` says. An `Application` is **restricted** by
+    default: it is not `Ready` until authentik holds an enabled binding for it,
+    and a new one gets its provider only once it has one. Set
+    `spec.access.public: true` to opt in to authentik's default instead.
 
 ## Status
 
@@ -213,8 +215,11 @@ grafana   grafana   OAuth2     True    4h
 
 ## Deletion
 
-`deletionPolicy: Delete` (the default) removes the authentik application when
-the Kubernetes resource is deleted. `Orphan` leaves it in place.
+`deletionPolicy: Delete` removes the authentik application when the Kubernetes
+resource is deleted, and `Orphan` leaves it in place. Left unset, an application
+this resource created is deleted and an adopted one is kept;
+`status.effectiveDeletionPolicy` shows which applies. See
+[Ownership and deletion](ownership.md#what-deletion-does-by-default).
 
 !!! note "Deleting an application does not delete its provider"
 

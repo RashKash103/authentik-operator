@@ -22,6 +22,7 @@ import (
 	"testing"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
 	authentikv1alpha1 "rka.sh/authentik-operator/api/v1alpha1"
 )
@@ -243,12 +244,48 @@ func TestOAuth2ProviderDefaults(t *testing.T) {
 	if got := obj.Spec.Adoption; got != authentikv1alpha1.AdoptionPolicyFailOnConflict {
 		t.Errorf("adoptionPolicy defaulted to %q, want FailOnConflict", got)
 	}
-	if got := obj.Spec.Deletion; got != authentikv1alpha1.DeletionPolicyDelete {
-		t.Errorf("deletionPolicy defaulted to %q, want Delete", got)
+	// deletionPolicy must stay unset: the controller tells an adopted object
+	// from a created one only when the field was left out, so a schema default
+	// would silently turn every adopted object back into Delete.
+	if got := obj.Spec.Deletion; got != "" {
+		t.Errorf("deletionPolicy defaulted to %q, want it left unset", got)
 	}
-	if got := obj.Spec.ClientType; got != "confidential" {
-		t.Errorf("clientType defaulted to %q, want confidential", got)
+	// clientType must stay unset: a default would be sent on every update and
+	// turn an adopted public client confidential.
+	if got := obj.Spec.ClientType; got != "" {
+		t.Errorf("clientType defaulted to %q, want it left unset", got)
 	}
+}
+
+// TestApplicationDefaults confirms policyEngineMode is not defaulted. A default
+// would be sent on every update and switch an adopted application from all to
+// any, changing which of its policies grant access.
+func TestApplicationDefaults(t *testing.T) {
+	c := envtestClient(t)
+	ctx := context.Background()
+	ns := newTestNamespace(t, ctx, c, "schema-app-defaults")
+
+	app := &authentikv1alpha1.Application{
+		ObjectMeta: metav1.ObjectMeta{Name: "defaults", Namespace: ns},
+		Spec: authentikv1alpha1.ApplicationSpec{
+			ConnectionRef: authentikv1alpha1.ConnectionReference{Name: "primary"},
+			Slug:          "defaults",
+			Name:          "Defaults",
+		},
+	}
+	if err := c.Create(ctx, app); err != nil {
+		t.Fatalf("creating application: %v", err)
+	}
+	if got := app.Spec.PolicyEngineMode; got != "" {
+		t.Errorf("policyEngineMode defaulted to %q, want it left unset", got)
+	}
+
+	// The enum still applies when the field is set.
+	bad := app.DeepCopy()
+	bad.ObjectMeta = metav1.ObjectMeta{Name: "bad-mode", Namespace: ns}
+	bad.Spec.Slug = "bad-mode"
+	bad.Spec.PolicyEngineMode = "most"
+	assertAdmission(t, c.Create(ctx, bad), "policyEngineMode")
 }
 
 // assertAdmission checks an API server response against an expectation.
@@ -349,6 +386,42 @@ func TestProxyProviderModeExclusivity(t *testing.T) {
 			assertAdmission(t, c.Create(ctx, obj), tc.wantErr)
 		})
 	}
+}
+
+// TestProxyProviderModeIsRequired proves a manifest that leaves mode out is
+// refused rather than defaulted. A default here once meant that adopting a
+// forward_single provider with mode omitted switched it to proxy mode on the
+// first reconcile, breaking forward auth for the application.
+//
+// The object is built unstructured so the key is genuinely absent, as in a
+// hand-written manifest; the typed client would send an empty string instead,
+// which the enum rejects for a different reason.
+func TestProxyProviderModeIsRequired(t *testing.T) {
+	c := envtestClient(t)
+	ctx := context.Background()
+	ns := newTestNamespace(t, ctx, c, "schema-proxy-mode")
+
+	build := func(name string, mode *string) *unstructured.Unstructured {
+		spec := map[string]any{
+			"connectionRef":     map[string]any{"name": "primary"},
+			"authorizationFlow": map[string]any{"name": "authz"},
+			"invalidationFlow":  map[string]any{"name": "invalidation"},
+			"externalHost":      "https://app.example.com",
+		}
+		if mode != nil {
+			spec["mode"] = *mode
+		}
+		u := &unstructured.Unstructured{Object: map[string]any{"spec": spec}}
+		u.SetGroupVersionKind(authentikv1alpha1.GroupVersion.WithKind("ProxyProvider"))
+		u.SetNamespace(ns)
+		u.SetName(name)
+		return u
+	}
+
+	forwardSingle := "forward_single"
+	assertAdmission(t, c.Create(ctx, build("mode-set", &forwardSingle)), "")
+
+	assertAdmission(t, c.Create(ctx, build("mode-missing", nil)), "mode")
 }
 
 // TestApplicationSlugIsImmutable proves the immutability rule fires.
@@ -597,6 +670,97 @@ func TestOutpostManagedOrReferenced(t *testing.T) {
 				Spec:       spec,
 			}
 			assertAdmission(t, c.Create(ctx, obj), tc.wantErr)
+		})
+	}
+}
+
+// A binding attaches exactly one subject to exactly one target. Both rules are
+// CEL, so each is checked from the accepting side as well as the rejecting
+// one: a rule that never fires would pass the rejecting cases alone.
+func TestPolicyBindingShape(t *testing.T) {
+	c := envtestClient(t)
+	ctx := context.Background()
+	ns := newTestNamespace(t, ctx, c, "schema-policybinding")
+
+	group := &authentikv1alpha1.ExistingGroupReference{ExistingName: "example-group"}
+	user := &authentikv1alpha1.ExistingUserReference{ExistingUsername: "example-user"}
+	policy := &authentikv1alpha1.ExistingPolicyReference{ExistingName: "example-policy"}
+	byName := authentikv1alpha1.BindingApplicationTarget{Name: "example-app"}
+	bySlug := authentikv1alpha1.BindingApplicationTarget{ExistingSlug: "example-app"}
+
+	tests := []struct {
+		name    string
+		target  authentikv1alpha1.BindingApplicationTarget
+		group   *authentikv1alpha1.ExistingGroupReference
+		user    *authentikv1alpha1.ExistingUserReference
+		policy  *authentikv1alpha1.ExistingPolicyReference
+		wantErr string
+	}{
+		{name: "group-by-name", target: byName, group: group},
+		{name: "user-by-slug", target: bySlug, user: user},
+		{name: "policy-by-name", target: byName, policy: policy},
+		{name: "no-subject", target: byName, wantErr: "set exactly one of group, user or policy"},
+		{name: "two-subjects", target: byName, group: group, user: user, wantErr: "set exactly one of group, user or policy"},
+		{name: "three-subjects", target: byName, group: group, user: user, policy: policy, wantErr: "set exactly one of group, user or policy"},
+		{name: "no-target", group: group, wantErr: "set exactly one of name or existingSlug"},
+		{
+			name: "two-targets", group: group,
+			target:  authentikv1alpha1.BindingApplicationTarget{Name: "example-app", ExistingSlug: "example-app"},
+			wantErr: "set exactly one of name or existingSlug",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			binding := &authentikv1alpha1.PolicyBinding{
+				ObjectMeta: metav1.ObjectMeta{Name: tc.name, Namespace: ns},
+				Spec: authentikv1alpha1.PolicyBindingSpec{
+					ConnectionRef: authentikv1alpha1.ConnectionReference{Name: "primary"},
+					Target:        authentikv1alpha1.BindingTarget{Application: tc.target},
+					Group:         tc.group, User: tc.user, Policy: tc.policy,
+				},
+			}
+			assertAdmission(t, c.Create(ctx, binding), tc.wantErr)
+		})
+	}
+}
+
+// spec.access takes exactly one field, and only the value true: a false
+// would read as a decision while meaning nothing.
+func TestApplicationAccessShape(t *testing.T) {
+	c := envtestClient(t)
+	ctx := context.Background()
+	ns := newTestNamespace(t, ctx, c, "schema-app-access")
+
+	tests := []struct {
+		name    string
+		access  *authentikv1alpha1.ApplicationAccess
+		wantErr string
+	}{
+		{name: "unset"},
+		{name: "restricted", access: &authentikv1alpha1.ApplicationAccess{Restricted: ptr(true)}},
+		{name: "public", access: &authentikv1alpha1.ApplicationAccess{Public: ptr(true)}},
+		{name: "empty", access: &authentikv1alpha1.ApplicationAccess{}, wantErr: "set exactly one of restricted or public"},
+		{
+			name:    "both",
+			access:  &authentikv1alpha1.ApplicationAccess{Restricted: ptr(true), Public: ptr(true)},
+			wantErr: "set exactly one of restricted or public",
+		},
+		{name: "restricted-false", access: &authentikv1alpha1.ApplicationAccess{Restricted: ptr(false)}, wantErr: "restricted can only be true"},
+		{name: "public-false", access: &authentikv1alpha1.ApplicationAccess{Public: ptr(false)}, wantErr: "public can only be true"},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			app := &authentikv1alpha1.Application{
+				ObjectMeta: metav1.ObjectMeta{Name: tc.name, Namespace: ns},
+				Spec: authentikv1alpha1.ApplicationSpec{
+					ConnectionRef: authentikv1alpha1.ConnectionReference{Name: "primary"},
+					Slug:          tc.name,
+					Access:        tc.access,
+				},
+			}
+			assertAdmission(t, c.Create(ctx, app), tc.wantErr)
 		})
 	}
 }

@@ -108,6 +108,7 @@ func (r *OAuth2ProviderReconciler) Reconcile(ctx context.Context, req ctrl.Reque
 	adapter := &oauth2Adapter{client: akClient, kube: r.Client, refs: ReferenceScope{AuthentikURL: akClient.BaseURL(), Policy: r.References}, provider: &provider, clientSecret: clientSecret}
 	outcome, err := Sync(ctx, SyncRequest{
 		Object: &provider, Adapter: adapter, Recorder: r.Recorder, Scheme: r.Scheme,
+		Cluster: akClient.Cluster(),
 	})
 	if err != nil {
 		return r.fail(ctx, &provider, err)
@@ -280,6 +281,7 @@ func (r *OAuth2ProviderReconciler) recordIdentity(
 	status.RemoteName = adapter.DesiredName()
 	status.AuthentikURL = adapter.client.BaseURL()
 	status.Adopted = status.Adopted || outcome.Adopted
+	status.EffectiveDeletionPolicy = provider.DeletionPolicy()
 	now := metav1.Now()
 	status.LastSyncedTime = &now
 

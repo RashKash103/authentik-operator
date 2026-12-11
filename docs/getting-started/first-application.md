@@ -252,6 +252,33 @@ spec:
 3. A reference to a provider resource in this namespace — not to an authentik
    primary key.
 
+### Who may use it
+
+authentik lets every user into an application that has nothing bound to it.
+The operator does not: an `Application` is restricted by default, and stays
+without its provider, so nobody can sign in, until something is bound to it.
+Bind an existing group:
+
+```yaml title="access.yaml"
+apiVersion: authentik.k8s.rka.sh/v1alpha1
+kind: PolicyBinding
+metadata:
+  name: grafana-members
+  namespace: my-apps
+spec:
+  connectionRef:
+    name: default
+  target:
+    application:
+      name: grafana
+  group:
+    existingName: example-group   # a group that already exists in authentik
+```
+
+Until it is applied, the application reports `Ready=False` with reason
+`AccessPending`. To make an application usable by every user instead, set
+`spec.access.public: true`. See [Access control](../guides/access.md).
+
 ### Ordering does not matter
 
 `Application.provider` in authentik's API is an **int32 primary key**, which
@@ -271,7 +298,7 @@ whatever order the tool chose. `kubectl apply -f .` converges; it does not
 require you to sequence the files.
 
 ```sh
-kubectl apply -f references.yaml -f provider.yaml -f application.yaml
+kubectl apply -f references.yaml -f provider.yaml -f application.yaml -f access.yaml
 kubectl -n my-apps wait --for=condition=Ready application/grafana --timeout=120s
 ```
 
@@ -329,7 +356,7 @@ env:
 ## 6. Verify
 
 ```sh
-kubectl -n my-apps get akconn,oauth2provider,application
+kubectl -n my-apps get akconn,oauth2provider,application,policybinding
 kubectl -n my-apps get secret grafana-oidc
 ```
 

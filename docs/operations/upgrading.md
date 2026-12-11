@@ -22,6 +22,133 @@ anything new and silently drops fields it cannot see.
 
 ---
 
+## v0.4.x → v0.5.0 (unreleased)
+
+### `ProxyProvider.spec.mode` is required
+
+`mode` used to default to `proxy`. Adopting a `forward_single` or
+`forward_domain` provider with a manifest that left `mode` out switched it to
+proxy mode on the first reconcile, breaking forward authentication for its
+application. A manifest without `mode` is now rejected by the API server.
+
+Before upgrading, add `mode` to every `ProxyProvider` manifest that omits it.
+Write the mode the provider is meant to have, which for an adopted provider is
+the one shown in the authentik UI.
+
+Objects already in the cluster are unaffected by the new rule: the old default
+was stored with them, so they carry `mode: proxy` explicitly. If any of them
+were adopted from a provider that was not in proxy mode, the operator has
+already switched it. Compare each provider's mode in authentik with what you
+intended:
+
+```sh
+kubectl get proxyproviders -A \
+  -o custom-columns=NAMESPACE:.metadata.namespace,NAME:.metadata.name,MODE:.spec.mode,ADOPTED:.status.adopted
+```
+
+### Adopted objects are kept by default when their resource is deleted
+
+`deletionPolicy` no longer defaults to `Delete`. Left unset, an object the
+resource created is still deleted with it, but an object it **adopted** is left
+in authentik. `status.effectiveDeletionPolicy` reports which applies. See
+[Ownership and deletion](../guides/ownership.md#what-deletion-does-by-default).
+
+**Existing resources do not change on their own.** The old default was stored
+with every object, so each one already carries `deletionPolicy: Delete` as if
+you had written it. To give an adopted resource the new behaviour, remove the
+field, or set `Orphan`.
+
+List adopted resources that will still delete their authentik object:
+
+```sh
+for kind in applications oauth2providers samlproviders proxyproviders outposts \
+            kubernetesserviceconnections dockerserviceconnections; do
+  kubectl get "$kind" -A -o json | jq -r --arg kind "$kind" '.items[]
+    | select(.status.adopted == true and .spec.deletionPolicy == "Delete")
+    | "\($kind) \(.metadata.namespace)/\(.metadata.name)"'
+done
+```
+
+Then, for each one that should be kept:
+
+```sh
+kubectl patch <kind> <name> -n <namespace> --type=json \
+  -p '[{"op": "remove", "path": "/spec/deletionPolicy"}]'
+```
+
+Leaving the field out of the manifest is not enough: the stored value came from
+the old default, not from your manifest, so `kubectl apply` and GitOps tools
+leave it in place. Patch it once by hand.
+
+### Applications are restricted until something is bound to them
+
+`Application` has a new `spec.access`, and when it is left out the application
+is **restricted**: it is not `Ready` until authentik holds an enabled binding
+for it. Bindings can now be declared with the new `PolicyBinding` kind. See
+[Access control](../guides/access.md).
+
+After upgrading, every application with no binding reports `Ready=False`:
+
+- `AccessUnrestricted` if it already has a provider. It is open to every
+  user, as it was before. **Nothing is detached.** Bind a group, user or policy
+  to it, or set `spec.access.public: true` if being open is intended.
+- `AccessPending` if it has no provider yet. A new restricted application is
+  created without its provider, and gets it once a binding exists.
+
+List the applications that will report one of these:
+
+```sh
+kubectl get applications -A -o json | jq -r '.items[]
+  | select((.spec.access.public // false) | not)
+  | select((.status.enabledBindings // 0) == 0)
+  | "\(.metadata.namespace)/\(.metadata.name)"'
+```
+
+`status.enabledBindings` is written by the new operator, so run this after the
+upgrade. Before it, every application lacks the field and is listed.
+
+`status.providerID` now reports the provider authentik has attached, not the
+one declared, so it stays empty while a provider is withheld.
+
+Install the new `PolicyBinding` CRD along with the changed `Application` CRD:
+Helm does not upgrade CRDs. See [Before anything else: CRDs](#before-anything-else-crds).
+
+### Fields left out of a manifest are no longer overwritten
+
+Adopting an object with a minimal manifest used to overwrite parts of it in
+authentik:
+
+- an application lost its provider and back-channel providers,
+- an OAuth2 provider lost its redirect URIs,
+- an operator-managed outpost lost its whole `config` and its service
+  connection,
+- a service connection became remote and lost its TLS key pairs,
+- `Application.policyEngineMode` and `OAuth2Provider.clientType` were reset to
+  their schema defaults, `any` and `confidential`.
+
+Each of these is now left as authentik has it when the manifest does not set
+it, and the two schema defaults are gone. See
+[Ownership and deletion](../guides/ownership.md#fields-the-manifest-leaves-out-are-left-alone).
+
+The other side of this: **removing a field from a manifest no longer clears it
+in authentik.** If you relied on deleting `providerRef`,
+`backchannelProviderRefs`, `serviceConnectionRef`, a TLS key pair or an outpost
+`config` key to detach or reset something, do that in authentik instead.
+
+Resources stored before the upgrade still carry `policyEngineMode: any` and
+`clientType: confidential` from the old defaults, and keep sending them. Remove
+the stored value from any adopted resource where that is not what authentik
+should have:
+
+```sh
+kubectl patch applications <name> -n <namespace> --type=json \
+  -p '[{"op": "remove", "path": "/spec/policyEngineMode"}]'
+kubectl patch oauth2providers <name> -n <namespace> --type=json \
+  -p '[{"op": "remove", "path": "/spec/clientType"}]'
+```
+
+---
+
 ## v0.2.0 → v0.3.0
 
 Outpost membership moved from the outpost to the provider, and

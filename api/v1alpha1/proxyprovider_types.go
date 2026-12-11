@@ -68,9 +68,12 @@ type ProxyProviderSpec struct {
 	// Mode selects how the outpost serves the application: proxy terminates
 	// traffic and forwards it upstream, while the forward modes authorize
 	// requests for an existing reverse proxy.
-	// +kubebuilder:default=proxy
-	// +optional
-	Mode ProxyMode `json:"mode,omitempty"`
+	//
+	// Required, with no default: switching an existing provider between proxy
+	// and forward modes changes how every request to the application is
+	// served, so the mode is always stated explicitly.
+	// +required
+	Mode ProxyMode `json:"mode"`
 
 	// Certificate is the certificate key pair presented for the external
 	// host.
@@ -164,7 +167,9 @@ type ProxyProviderList struct {
 func (p *ProxyProvider) ConnectionRef() ConnectionReference { return p.Spec.ConnectionRef }
 
 // DeletionPolicy implements controller.ManagedObject.
-func (p *ProxyProvider) DeletionPolicy() DeletionPolicy { return p.Spec.Deletion }
+func (p *ProxyProvider) DeletionPolicy() DeletionPolicy {
+	return EffectiveDeletionPolicy(p.Spec.Deletion, p.ManagedStatus())
+}
 
 // AdoptionPolicy implements controller.ManagedObject.
 func (p *ProxyProvider) AdoptionPolicy() AdoptionPolicy { return p.Spec.Adoption }

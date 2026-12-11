@@ -100,6 +100,7 @@ the less common fields on each kind.
 | `KubernetesServiceConnection` | Namespaced | `akk8ssc`    |
 | `OAuth2Provider`              | Namespaced | `akoauth2`   |
 | `Outpost`                     | Namespaced | `akoutpost`  |
+| `PolicyBinding`               | Namespaced | `akpb`       |
 | `PropertyMapping`             | Namespaced | `akmapping`  |
 | `ProxyProvider`               | Namespaced | `akproxy`    |
 | `SAMLProvider`                | Namespaced | `aksaml`     |

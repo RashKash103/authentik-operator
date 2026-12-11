@@ -94,6 +94,18 @@ type Client interface {
 	// its UUID.
 	ResolveServiceConnection(ctx context.Context, name string) (string, error)
 
+	// ResolveGroup resolves a group name to its UUID. A value that is already a
+	// UUID is returned unchanged.
+	ResolveGroup(ctx context.Context, name string) (string, error)
+
+	// ResolveUser resolves a username to the user's integer primary key.
+	// Usernames may be numeric, so a number is looked up like any other name.
+	ResolveUser(ctx context.Context, username string) (int32, error)
+
+	// ResolvePolicy resolves a policy name, of any policy type, to its UUID. A
+	// value that is already a UUID is returned unchanged.
+	ResolvePolicy(ctx context.Context, name string) (string, error)
+
 	// InvalidateCache drops every cached reference for this connection. Call it
 	// when a reconcile observes state that contradicts a cached lookup.
 	InvalidateCache()

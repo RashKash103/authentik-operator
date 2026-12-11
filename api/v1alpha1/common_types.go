@@ -88,6 +88,21 @@ const (
 	DeletionPolicyOrphan DeletionPolicy = "Orphan"
 )
 
+// EffectiveDeletionPolicy resolves the policy that applies when a resource is
+// deleted. A declared policy always wins. Left unset, an object the operator
+// created is deleted with its resource, and an object it adopted is left in
+// place: an adopted object existed before the resource did, and removing a
+// manifest should not remove something the manifest never created.
+func EffectiveDeletionPolicy(declared DeletionPolicy, status *ManagedResourceStatus) DeletionPolicy {
+	if declared != "" {
+		return declared
+	}
+	if status != nil && status.Adopted {
+		return DeletionPolicyOrphan
+	}
+	return DeletionPolicyDelete
+}
+
 // AdoptionPolicy controls what happens when an authentik object with the same
 // name or slug already exists.
 //
@@ -137,6 +152,14 @@ const (
 	ReasonAPIError = "APIError"
 	// ReasonDeleting indicates the resource is being torn down.
 	ReasonDeleting = "Deleting"
+
+	// ReasonAccessPending means a restricted application has no enabled
+	// binding yet, so its provider has not been attached and nobody can use it.
+	ReasonAccessPending = "AccessPending"
+
+	// ReasonAccessUnrestricted means a restricted application has no enabled
+	// binding but already has a provider, so every user can use it.
+	ReasonAccessUnrestricted = "AccessUnrestricted"
 )
 
 // ManagedResourceStatus is embedded in every authentik-backed resource status.
@@ -175,9 +198,16 @@ type ManagedResourceStatus struct {
 	AuthentikURL string `json:"authentikURL,omitempty"`
 
 	// Adopted records that this resource took over a pre-existing authentik
-	// object rather than creating it.
+	// object rather than creating it. Once set it stays set, even if the
+	// object is later deleted in authentik and recreated.
 	// +optional
 	Adopted bool `json:"adopted,omitempty"`
+
+	// EffectiveDeletionPolicy is what will happen to the authentik object when
+	// this resource is deleted: spec.deletionPolicy when set, otherwise Orphan
+	// for an adopted object and Delete for one this resource created.
+	// +optional
+	EffectiveDeletionPolicy DeletionPolicy `json:"effectiveDeletionPolicy,omitempty"`
 
 	// LastSyncedTime is when the resource last reconciled successfully.
 	// +optional

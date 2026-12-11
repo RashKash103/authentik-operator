@@ -1,0 +1,24 @@
+# Who may use the Grafana application: members of an existing authentik group.
+#
+# Applications are restricted by default. Until a binding like this exists,
+# the Application reports AccessPending and its provider is not attached, so
+# nobody can sign in to it - rather than everybody, which is what authentik
+# does with an application that has nothing bound to it.
+#
+# The group is referenced, never created or changed.
+apiVersion: authentik.k8s.rka.sh/v1alpha1
+kind: PolicyBinding
+metadata:
+  name: grafana-members
+  namespace: default
+spec:
+  connectionRef:
+    name: primary
+
+  target:
+    application:
+      name: grafana
+
+  # Exactly one of group, user or policy.
+  group:
+    existingName: example-group

@@ -79,61 +79,85 @@ func TestApplicationBuildRequestNameAndSlug(t *testing.T) {
 	}
 }
 
-// Detaching a provider has to be expressed as an explicit null, not an omitted
-// field: authentik leaves an omitted field alone, so removing providerRef from
-// the spec would otherwise leave the old provider attached forever.
-func TestApplicationBuildRequestDetachesProviderExplicitly(t *testing.T) {
+// A provider reference the spec leaves out must never detach the provider
+// authentik holds. Adopting an application with a minimal manifest would
+// otherwise remove its provider, and the application would stop
+// authenticating anyone.
+func TestApplicationBuildRequestCarriesUndeclaredProviders(t *testing.T) {
+	observed := api.NewApplication("pk", "uuid", "Grafana", "grafana",
+		*api.NewNullableProvider(nil), nil,
+		*api.NewNullableString(nil), *api.NewNullableString(nil),
+		*api.NewNullableThemedUrls(nil))
+	observed.SetProvider(5)
+	observed.SetBackchannelProviders([]int32{3})
+
 	tests := []struct {
 		name         string
+		declared     bool
 		providerID   *int32
 		backchannel  []int32
+		observed     *api.Application
 		wantProvider string
 		wantBackchan string
 	}{
 		{
-			name:         "no provider sends an explicit null",
-			providerID:   nil,
-			backchannel:  nil,
-			wantProvider: `"provider":null`,
-			wantBackchan: `"backchannel_providers":[]`,
+			name:         "a new application with nothing declared sends neither",
+			wantProvider: "",
+			wantBackchan: "",
 		},
 		{
-			name:         "a resolved provider sends its primary key",
+			name:         "an adopted application with nothing declared keeps what authentik holds",
+			observed:     observed,
+			wantProvider: `"provider":5`,
+			wantBackchan: `"backchannel_providers":[3]`,
+		},
+		{
+			name:         "declared references win over what authentik holds",
+			declared:     true,
 			providerID:   ptr32(7),
 			backchannel:  []int32{9, 11},
+			observed:     observed,
 			wantProvider: `"provider":7`,
 			wantBackchan: `"backchannel_providers":[9,11]`,
-		},
-		{
-			// Emptying the list must also be sent, for the same reason as the
-			// null above: an omitted list would not detach anything.
-			name:         "an emptied back-channel list is still sent",
-			providerID:   ptr32(7),
-			backchannel:  []int32{},
-			wantProvider: `"provider":7`,
-			wantBackchan: `"backchannel_providers":[]`,
 		},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			app := newTestApplication()
+			if tc.declared {
+				app.Spec.ProviderRef = &authentikv1alpha1.ProviderReference{Name: "primary"}
+				app.Spec.BackchannelProviderRefs = []authentikv1alpha1.ProviderReference{{Name: "a"}, {Name: "b"}}
+			}
 			adapter := &applicationAdapter{
-				app:                    newTestApplication(),
+				app:                    app,
 				providerID:             tc.providerID,
 				backchannelProviderIDs: tc.backchannel,
+				observed:               tc.observed,
 			}
 
 			body, err := json.Marshal(adapter.buildRequest())
 			if err != nil {
 				t.Fatalf("marshalling request: %v", err)
 			}
-			if !strings.Contains(string(body), tc.wantProvider) {
-				t.Errorf("body %s does not contain %s", body, tc.wantProvider)
-			}
-			if !strings.Contains(string(body), tc.wantBackchan) {
-				t.Errorf("body %s does not contain %s", body, tc.wantBackchan)
-			}
+			assertField(t, string(body), "provider", tc.wantProvider)
+			assertField(t, string(body), "backchannel_providers", tc.wantBackchan)
 		})
+	}
+}
+
+// assertField checks that a JSON body carries want, or omits key entirely
+// when want is empty.
+func assertField(t *testing.T, body, key, want string) {
+	t.Helper()
+	if want == "" {
+		if strings.Contains(body, `"`+key+`"`) {
+			t.Errorf("body %s sends %q, which should have been left out", body, key)
+		}
+		return
+	}
+	if !strings.Contains(body, want) {
+		t.Errorf("body %s does not contain %s", body, want)
 	}
 }
 

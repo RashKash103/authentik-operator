@@ -12,6 +12,7 @@ resources:
   - bases/authentik.k8s.rka.sh_kubernetesserviceconnections.yaml
   - bases/authentik.k8s.rka.sh_oauth2providers.yaml
   - bases/authentik.k8s.rka.sh_outposts.yaml
+  - bases/authentik.k8s.rka.sh_policybindings.yaml
   - bases/authentik.k8s.rka.sh_propertymappings.yaml
   - bases/authentik.k8s.rka.sh_proxyproviders.yaml
   - bases/authentik.k8s.rka.sh_samlproviders.yaml
