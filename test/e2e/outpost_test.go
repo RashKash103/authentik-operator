@@ -34,8 +34,8 @@ import (
 // outpostProviders reads an outpost's provider list from authentik.
 func outpostProviders(t *testing.T, ctx context.Context, raw utils.RawAPI, path string) []int {
 	t.Helper()
-	var out []int
 	list, _ := raw.Do(t, ctx, http.MethodGet, path, nil)["providers"].([]any)
+	out := make([]int, 0, len(list))
 	for _, pk := range list {
 		f, _ := pk.(float64)
 		out = append(out, int(f))
