@@ -43,6 +43,7 @@ nav = [
   { "Decisions" = [
     "decisions/0001-connection-scope.md",
     "decisions/0002-adoption-policy.md",
+    "decisions/0003-ownership-without-markers.md",
   ] },
   { "Contributing" = "contributing.md" },
 ]

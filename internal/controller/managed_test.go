@@ -19,9 +19,12 @@ package controller
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/tools/events"
 
 	authentikv1alpha1 "rka.sh/authentik-operator/api/v1alpha1"
 	"rka.sh/authentik-operator/internal/authentik"
@@ -321,3 +324,89 @@ func TestResultForDistinguishesRetryableFailures(t *testing.T) {
 		})
 	}
 }
+
+// Adoption matches by name, and without a cluster identity nothing separates
+// this installation's objects from another's. The takeover must be reported
+// loudly, once, and only when it is a genuine takeover by an unscoped
+// installation.
+func TestAdoptionWithoutClusterIdentityWarns(t *testing.T) {
+	cases := []struct {
+		name     string
+		remoteID string
+		cluster  string
+		want     bool
+	}{
+		{name: "adopting with no cluster identity warns", remoteID: "", cluster: "", want: true},
+		{name: "adopting with a cluster identity does not", remoteID: "", cluster: "prod-eu", want: false},
+		{name: "reclaiming our own object does not", remoteID: "99", cluster: "", want: false},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			obj := newFake(tc.remoteID)
+			obj.adoption = authentikv1alpha1.AdoptionPolicyAdoptExisting
+			ad := &fakeAdapter{existsResult: false, findID: "99"}
+			rec := events.NewFakeRecorder(10)
+
+			if _, err := Sync(context.Background(), SyncRequest{
+				Object: obj, Adapter: ad, Recorder: rec, Cluster: tc.cluster,
+			}); err != nil {
+				t.Fatalf("Sync: %v", err)
+			}
+			close(rec.Events)
+
+			got := false
+			for event := range rec.Events {
+				if strings.Contains(event, "AdoptedWithoutClusterIdentity") {
+					got = true
+					if !strings.HasPrefix(event, corev1.EventTypeWarning) {
+						t.Errorf("event %q should be a Warning", event)
+					}
+				}
+			}
+			if got != tc.want {
+				t.Errorf("AdoptedWithoutClusterIdentity emitted = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// An application's slug is never scoped, so a cluster identity does not
+// protect it. Its adoption warns even with one set, and the warning must not
+// tell the reader to set spec.cluster, which would not help.
+func TestAdoptingAnApplicationWarnsEvenWithClusterIdentity(t *testing.T) {
+	if nameScopedByCluster(&applicationAdapter{}) {
+		t.Fatal("application adapter claims a cluster-scoped name")
+	}
+	if !nameScopedByCluster(&oauth2Adapter{}) {
+		t.Fatal("oauth2 adapter claims an unscoped name")
+	}
+
+	obj := newFake("")
+	obj.adoption = authentikv1alpha1.AdoptionPolicyAdoptExisting
+	ad := &unscopedFakeAdapter{fakeAdapter{existsResult: false, findID: "99"}}
+	rec := events.NewFakeRecorder(10)
+
+	if _, err := Sync(context.Background(), SyncRequest{
+		Object: obj, Adapter: ad, Recorder: rec, Cluster: "prod-eu",
+	}); err != nil {
+		t.Fatalf("Sync: %v", err)
+	}
+	close(rec.Events)
+
+	var reasons []string
+	for event := range rec.Events {
+		reasons = append(reasons, event)
+	}
+	joined := strings.Join(reasons, "\n")
+	if !strings.Contains(joined, "Warning AdoptedUnscopedName") {
+		t.Errorf("want an AdoptedUnscopedName warning, got:\n%s", joined)
+	}
+	if strings.Contains(joined, "spec.cluster") {
+		t.Errorf("warning suggests spec.cluster, which cannot help an unscoped name:\n%s", joined)
+	}
+}
+
+type unscopedFakeAdapter struct{ fakeAdapter }
+
+func (*unscopedFakeAdapter) NameIgnoresCluster() bool { return true }

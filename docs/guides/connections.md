@@ -313,8 +313,8 @@ More at [Troubleshooting](../operations/troubleshooting.md).
 More than one operator can point at the same authentik — one per Kubernetes
 cluster, or one reaching it directly while another goes through a proxy.
 
-authentik has **no ownership marker** on providers or applications; objects are
-keyed by name. So two operators both managing a provider called `grafana` are
+authentik has **no ownership marker** on providers or applications, and the
+operator does not write one; objects are keyed by name. So two operators both managing a provider called `grafana` are
 managing *the same object*, and the second to arrive either refuses it as an
 adoption conflict or takes it over from the first.
 

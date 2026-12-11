@@ -77,6 +77,7 @@ func (r *ProxyProviderReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 	adapter := &proxyAdapter{client: akClient, kube: r.Client, refs: ReferenceScope{AuthentikURL: akClient.BaseURL(), Policy: r.References}, provider: &provider}
 	outcome, err := Sync(ctx, SyncRequest{
 		Object: &provider, Adapter: adapter, Recorder: r.Recorder, Scheme: r.Scheme,
+		Cluster: akClient.Cluster(),
 	})
 	if err != nil {
 		return r.fail(ctx, &provider, err)

@@ -1,10 +1,18 @@
 # 0002 — `spec.adoptionPolicy` defaults to `FailOnConflict`
 
-- **Status:** Accepted
+- **Status:** Accepted; supporting rules 1–3 superseded
 - **Date:** 2026-09-14
 - **Deciders:** Project owner
 - **Supersedes:** —
-- **Superseded by:** —
+- **Superseded by:** [ADR 0003](0003-ownership-without-markers.md), rules 1–3 only
+
+!!! warning "Rules 1–3 were never implemented"
+
+    The provenance marker those rules describe does not exist; authentik has
+    nowhere suitable to put it. Ownership is recorded in `status.remoteID` and
+    installations are separated by `spec.cluster`, as
+    [ADR 0003](0003-ownership-without-markers.md) describes. The default
+    adoption policy decided here is unchanged.
 
 ## Context
 

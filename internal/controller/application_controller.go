@@ -99,6 +99,7 @@ func (r *ApplicationReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 	}
 	outcome, err := Sync(ctx, SyncRequest{
 		Object: &app, Adapter: adapter, Recorder: r.Recorder, Scheme: r.Scheme,
+		Cluster: akClient.Cluster(),
 	})
 	if err != nil {
 		return r.fail(ctx, &app, err)
