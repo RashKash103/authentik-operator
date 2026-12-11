@@ -80,6 +80,39 @@ Leaving the field out of the manifest is not enough: the stored value came from
 the old default, not from your manifest, so `kubectl apply` and GitOps tools
 leave it in place. Patch it once by hand.
 
+### Applications are restricted until something is bound to them
+
+`Application` has a new `spec.access`, and when it is left out the application
+is **restricted**: it is not `Ready` until authentik holds an enabled binding
+for it. Bindings can now be declared with the new `PolicyBinding` kind. See
+[Access control](../guides/access.md).
+
+After upgrading, every application with no binding reports `Ready=False`:
+
+- `AccessUnrestricted` if it already has a provider. It is open to every
+  user, as it was before. **Nothing is detached.** Bind a group, user or policy
+  to it, or set `spec.access.public: true` if being open is intended.
+- `AccessPending` if it has no provider yet. A new restricted application is
+  created without its provider, and gets it once a binding exists.
+
+List the applications that will report one of these:
+
+```sh
+kubectl get applications -A -o json | jq -r '.items[]
+  | select((.spec.access.public // false) | not)
+  | select((.status.enabledBindings // 0) == 0)
+  | "\(.metadata.namespace)/\(.metadata.name)"'
+```
+
+`status.enabledBindings` is written by the new operator, so run this after the
+upgrade. Before it, every application lacks the field and is listed.
+
+`status.providerID` now reports the provider authentik has attached, not the
+one declared, so it stays empty while a provider is withheld.
+
+Install the new `PolicyBinding` CRD along with the changed `Application` CRD:
+Helm does not upgrade CRDs. See [Before anything else: CRDs](#before-anything-else-crds).
+
 ### Fields left out of a manifest are no longer overwritten
 
 Adopting an object with a minimal manifest used to overwrite parts of it in

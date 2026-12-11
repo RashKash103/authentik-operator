@@ -24,6 +24,7 @@ nav = [
     "guides/ownership.md",
     "guides/providers.md",
     "guides/applications.md",
+    "guides/access.md",
     "guides/outposts.md",
     "guides/credentials.md",
     "guides/gitops-flux.md",
@@ -44,6 +45,7 @@ nav = [
     "decisions/0001-connection-scope.md",
     "decisions/0002-adoption-policy.md",
     "decisions/0003-ownership-without-markers.md",
+    "decisions/0004-fail-closed-application-access.md",
   ] },
   { "Contributing" = "contributing.md" },
 ]

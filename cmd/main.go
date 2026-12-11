@@ -215,6 +215,15 @@ func setupControllers(mgr ctrl.Manager, references controller.ReferencePolicy) e
 		return fmt.Errorf("unable to create Application controller: %w", err)
 	}
 
+	if err := (&controller.PolicyBindingReconciler{
+		Client:   mgr.GetClient(),
+		Scheme:   mgr.GetScheme(),
+		Recorder: mgr.GetEventRecorder("policybinding-controller"),
+		Resolver: resolver,
+	}).SetupWithManager(mgr); err != nil {
+		return fmt.Errorf("unable to create PolicyBinding controller: %w", err)
+	}
+
 	if err := (&controller.SAMLProviderReconciler{
 		Client:     mgr.GetClient(),
 		Scheme:     mgr.GetScheme(),

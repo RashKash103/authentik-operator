@@ -42,6 +42,7 @@ kubectl explain authentikconnection.spec.tokenSecretRef
 | `KubernetesServiceConnection` | Namespaced | `akk8ssc`    |
 | `OAuth2Provider`              | Namespaced | `akoauth2`   |
 | `Outpost`                     | Namespaced | `akoutpost`  |
+| `PolicyBinding`               | Namespaced | `akpb`       |
 | `PropertyMapping`             | Namespaced | `akmapping`  |
 | `ProxyProvider`               | Namespaced | `akproxy`    |
 | `SAMLProvider`                | Namespaced | `aksaml`     |
@@ -78,6 +79,8 @@ Package v1alpha1 contains API Schema definitions for the authentik v1alpha1 API 
 - [KubernetesServiceConnection](#kubernetesserviceconnection)
 - [OAuth2Provider](#oauth2provider)
 - [Outpost](#outpost)
+- [PolicyBinding](#policybinding)
+- [PolicyBindingList](#policybindinglist)
 - [PropertyMapping](#propertymapping)
 - [PropertyMappingList](#propertymappinglist)
 - [ProxyProvider](#proxyprovider)
@@ -129,6 +132,7 @@ _Appears in:_
 - [KubernetesServiceConnectionSpec](#kubernetesserviceconnectionspec)
 - [OAuth2ProviderSpec](#oauth2providerspec)
 - [OutpostSpec](#outpostspec)
+- [PolicyBindingSpec](#policybindingspec)
 - [ProviderCommonSpec](#providercommonspec)
 - [ProxyProviderSpec](#proxyproviderspec)
 - [SAMLProviderSpec](#samlproviderspec)
@@ -157,6 +161,24 @@ Application manages an application in authentik.
 | `metadata` _[ObjectMeta](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.34/#objectmeta-v1-meta)_ | Refer to Kubernetes API documentation for fields of `metadata`. |  |  |
 | `spec` _[ApplicationSpec](#applicationspec)_ |  |  |  |
 | `status` _[ApplicationStatus](#applicationstatus)_ |  |  |  |
+
+
+#### ApplicationAccess
+
+
+
+ApplicationAccess says whether an application may be used by everyone when
+no binding restricts it. Set exactly one field.
+
+
+
+_Appears in:_
+- [ApplicationSpec](#applicationspec)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `restricted` _boolean_ | Restricted requires at least one enabled binding in authentik before the<br />application is usable. A new application is created without its<br />provider, which is attached only once a binding exists, so there is no<br />moment at which every user can sign in to it. |  | Optional: \{\} <br /> |
+| `public` _boolean_ | Public allows every user to use the application when it has no<br />bindings, which is how authentik treats an application on its own. |  | Optional: \{\} <br /> |
 
 
 #### ApplicationPolicyEngineMode
@@ -201,6 +223,7 @@ _Appears in:_
 | `group` _string_ | Group names the section the application is filed under on the library<br />page. Applications sharing a group are shown together. |  | Optional: \{\} <br /> |
 | `policyEngineMode` _[ApplicationPolicyEngineMode](#applicationpolicyenginemode)_ | PolicyEngineMode selects whether every policy bound to this application<br />must pass, or any one of them. Left unset, the application keeps the mode<br />it has in authentik; authentik creates new applications with any. |  | Enum: [all any] <br />Optional: \{\} <br /> |
 | `adoptionPolicy` _[AdoptionPolicy](#adoptionpolicy)_ | AdoptionPolicy controls what happens when an application with this slug<br />already exists in authentik. | FailOnConflict | Enum: [FailOnConflict AdoptExisting] <br />Optional: \{\} <br /> |
+| `access` _[ApplicationAccess](#applicationaccess)_ | Access decides whether the application may be used by everyone when no<br />binding restricts it. Left unset, it is restricted: the application is<br />not Ready until authentik holds an enabled binding for it, and a new<br />application gets its provider only once it has one. Bind groups, users<br />or policies to it with PolicyBinding resources, or in authentik. |  | Optional: \{\} <br /> |
 | `deletionPolicy` _[DeletionPolicy](#deletionpolicy)_ | DeletionPolicy controls what happens to the authentik application when<br />this resource is deleted.<br />Left unset, the effective policy depends on how the object was acquired:<br />one this resource created is deleted, and one it adopted is left in<br />place. status.effectiveDeletionPolicy shows which applies. Set it<br />explicitly to choose either for any object. |  | Enum: [Delete Orphan] <br />Optional: \{\} <br /> |
 
 
@@ -228,6 +251,7 @@ _Appears in:_
 | `providerID` _integer_ | ProviderID is the numeric primary key the primary provider reference<br />resolved to. It is surfaced so a mis-wired reference can be diagnosed<br />without reading the provider resource as well. |  | Optional: \{\} <br /> |
 | `backchannelProviderIDs` _integer array_ | BackchannelProviderIDs are the numeric primary keys the back-channel<br />provider references resolved to, in spec order. |  | Optional: \{\} <br /> |
 | `launchURL` _string_ | LaunchURL is the address authentik currently resolves the library entry<br />to, whether taken from metaLaunchUrl or derived from the provider. |  | Optional: \{\} <br /> |
+| `enabledBindings` _integer_ | EnabledBindings is how many enabled bindings authentik held for the<br />application at the last reconcile, whoever created them. |  | Optional: \{\} <br /> |
 
 
 #### AuthentikConnection
@@ -291,6 +315,41 @@ _Appears in:_
 | `authentikVersion` _string_ | AuthentikVersion is the version reported by the instance, e.g. "2026.8.2". |  | Optional: \{\} <br /> |
 | `versionSupported` _boolean_ | VersionSupported reports whether AuthentikVersion falls within the range<br />this operator is tested against. When false, dependent resources refuse to<br />reconcile rather than failing obscurely deep inside an API call. |  | Optional: \{\} <br /> |
 | `lastProbeTime` _[Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.34/#time-v1-meta)_ | LastProbeTime is when the instance was last contacted. |  | Optional: \{\} <br /> |
+
+
+#### BindingApplicationTarget
+
+
+
+BindingApplicationTarget selects the application a binding controls access
+to: an Application resource in this namespace, or an application that
+already exists in authentik.
+
+
+
+_Appears in:_
+- [BindingTarget](#bindingtarget)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `name` _string_ | Name of an Application resource in this namespace. |  | MaxLength: 253 <br />MinLength: 1 <br />Optional: \{\} <br /> |
+| `existingSlug` _string_ | ExistingSlug is the slug of an application that already exists in<br />authentik and is not managed by an Application resource here. |  | MaxLength: 50 <br />MinLength: 1 <br />Optional: \{\} <br /> |
+
+
+#### BindingTarget
+
+
+
+BindingTarget is the object a binding controls access to.
+
+
+
+_Appears in:_
+- [PolicyBindingSpec](#policybindingspec)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `application` _[BindingApplicationTarget](#bindingapplicationtarget)_ | Application the binding applies to. |  |  |
 
 
 #### CertificateKeyPair
@@ -459,6 +518,7 @@ _Appears in:_
 - [KubernetesServiceConnectionSpec](#kubernetesserviceconnectionspec)
 - [OAuth2ProviderSpec](#oauth2providerspec)
 - [OutpostSpec](#outpostspec)
+- [PolicyBindingSpec](#policybindingspec)
 - [PropertyMappingSpec](#propertymappingspec)
 - [ProviderCommonSpec](#providercommonspec)
 - [ProxyProviderSpec](#proxyproviderspec)
@@ -533,6 +593,8 @@ _Appears in:_
 - [OAuth2ProviderStatus](#oauth2providerstatus)
 - [OutpostSpec](#outpostspec)
 - [OutpostStatus](#outpoststatus)
+- [PolicyBindingSpec](#policybindingspec)
+- [PolicyBindingStatus](#policybindingstatus)
 - [ProviderCommonSpec](#providercommonspec)
 - [ProviderStatus](#providerstatus)
 - [ProxyProviderSpec](#proxyproviderspec)
@@ -617,6 +679,57 @@ _Appears in:_
 | `effectiveDeletionPolicy` _[DeletionPolicy](#deletionpolicy)_ | EffectiveDeletionPolicy is what will happen to the authentik object when<br />this resource is deleted: spec.deletionPolicy when set, otherwise Orphan<br />for an adopted object and Delete for one this resource created. |  | Enum: [Delete Orphan] <br />Optional: \{\} <br /> |
 | `lastSyncedTime` _[Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.34/#time-v1-meta)_ | LastSyncedTime is when the resource last reconciled successfully. |  | Optional: \{\} <br /> |
 | `serviceConnectionID` _string_ | ServiceConnectionID is authentik's UUID for this service connection. It<br />is what an Outpost's serviceConnectionRef ultimately resolves to, so it<br />is surfaced separately from the generic RemoteID string. |  | Optional: \{\} <br /> |
+
+
+#### ExistingGroupReference
+
+
+
+ExistingGroupReference names a group that already exists in authentik. The
+operator never creates or changes groups.
+
+
+
+_Appears in:_
+- [PolicyBindingSpec](#policybindingspec)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `existingName` _string_ | ExistingName is the group's name in authentik. |  | MaxLength: 150 <br />MinLength: 1 <br /> |
+
+
+#### ExistingPolicyReference
+
+
+
+ExistingPolicyReference names a policy that already exists in authentik.
+The operator never creates or changes policies.
+
+
+
+_Appears in:_
+- [PolicyBindingSpec](#policybindingspec)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `existingName` _string_ | ExistingName is the policy's name in authentik. |  | MaxLength: 255 <br />MinLength: 1 <br /> |
+
+
+#### ExistingUserReference
+
+
+
+ExistingUserReference names a user that already exists in authentik. The
+operator never creates or changes users.
+
+
+
+_Appears in:_
+- [PolicyBindingSpec](#policybindingspec)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `existingUsername` _string_ | ExistingUsername is the user's username in authentik. |  | MaxLength: 150 <br />MinLength: 1 <br /> |
 
 
 #### Flow
@@ -804,6 +917,7 @@ _Appears in:_
 - [KubernetesServiceConnectionStatus](#kubernetesserviceconnectionstatus)
 - [OAuth2ProviderStatus](#oauth2providerstatus)
 - [OutpostStatus](#outpoststatus)
+- [PolicyBindingStatus](#policybindingstatus)
 - [ProviderStatus](#providerstatus)
 - [ProxyProviderStatus](#proxyproviderstatus)
 - [SAMLProviderStatus](#samlproviderstatus)
@@ -1069,6 +1183,98 @@ _Appears in:_
 | `ldap` | OutpostTypeLDAP is an LDAP outpost.<br /> |
 | `radius` | OutpostTypeRadius is a RADIUS outpost.<br /> |
 | `rac` | OutpostTypeRAC is a Remote Access Control outpost.<br /> |
+
+
+#### PolicyBinding
+
+
+
+PolicyBinding attaches a group, a user or a policy to an application in
+authentik, deciding who may use it. Groups, users and policies are
+referenced, never created or changed.
+
+
+
+_Appears in:_
+- [PolicyBindingList](#policybindinglist)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `apiVersion` _string_ | `authentik.k8s.rka.sh/v1alpha1` | | |
+| `kind` _string_ | `PolicyBinding` | | |
+| `metadata` _[ObjectMeta](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.34/#objectmeta-v1-meta)_ | Refer to Kubernetes API documentation for fields of `metadata`. |  |  |
+| `spec` _[PolicyBindingSpec](#policybindingspec)_ |  |  |  |
+| `status` _[PolicyBindingStatus](#policybindingstatus)_ |  |  |  |
+
+
+#### PolicyBindingList
+
+
+
+PolicyBindingList contains a list of PolicyBinding.
+
+
+
+
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `apiVersion` _string_ | `authentik.k8s.rka.sh/v1alpha1` | | |
+| `kind` _string_ | `PolicyBindingList` | | |
+| `metadata` _[ListMeta](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.34/#listmeta-v1-meta)_ | Refer to Kubernetes API documentation for fields of `metadata`. |  |  |
+| `items` _[PolicyBinding](#policybinding) array_ |  |  |  |
+
+
+#### PolicyBindingSpec
+
+
+
+PolicyBindingSpec defines a binding in authentik: a group, a user or a
+policy attached to an application, deciding who may use it.
+
+
+
+_Appears in:_
+- [PolicyBinding](#policybinding)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `connectionRef` _[ConnectionReference](#connectionreference)_ | ConnectionRef selects the authentik instance this binding lives in. |  |  |
+| `target` _[BindingTarget](#bindingtarget)_ | Target is the object the binding controls access to. |  |  |
+| `group` _[ExistingGroupReference](#existinggroupreference)_ | Group grants access to members of an existing group. |  | Optional: \{\} <br /> |
+| `user` _[ExistingUserReference](#existinguserreference)_ | User grants access to one existing user. |  | Optional: \{\} <br /> |
+| `policy` _[ExistingPolicyReference](#existingpolicyreference)_ | Policy attaches an existing policy, which decides access by its own<br />rules. |  | Optional: \{\} <br /> |
+| `order` _integer_ | Order positions this binding among the target's bindings; lower runs<br />first. Left unset, a new binding gets 0 and an adopted one keeps its<br />order. |  | Optional: \{\} <br /> |
+| `negate` _boolean_ | Negate inverts the binding's result. Left unset, authentik's value is<br />kept; new bindings are not negated. |  | Optional: \{\} <br /> |
+| `enabled` _boolean_ | Enabled switches the binding on or off without deleting it. Left unset,<br />authentik's value is kept; new bindings are enabled. |  | Optional: \{\} <br /> |
+| `timeout` _integer_ | Timeout is how many seconds a policy may run before it is stopped. Only<br />meaningful for a policy binding. Left unset, authentik's value is kept. |  | Minimum: 0 <br />Optional: \{\} <br /> |
+| `failureResult` _boolean_ | FailureResult is the result used when the policy fails to run: true<br />grants access, false denies it. Left unset, authentik's value is kept;<br />new bindings deny. |  | Optional: \{\} <br /> |
+| `adoptionPolicy` _[AdoptionPolicy](#adoptionpolicy)_ | AdoptionPolicy controls what happens when the target already has a<br />binding for the same group, user or policy that this resource did not<br />create. | FailOnConflict | Enum: [FailOnConflict AdoptExisting] <br />Optional: \{\} <br /> |
+| `deletionPolicy` _[DeletionPolicy](#deletionpolicy)_ | DeletionPolicy controls whether deleting this resource deletes the<br />binding in authentik. Left unset, a binding this resource created is<br />deleted with it, and an adopted one is left in place; see<br />status.effectiveDeletionPolicy. |  | Enum: [Delete Orphan] <br />Optional: \{\} <br /> |
+
+
+#### PolicyBindingStatus
+
+
+
+PolicyBindingStatus defines the observed state of PolicyBinding.
+
+
+
+_Appears in:_
+- [PolicyBinding](#policybinding)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.34/#condition-v1-meta) array_ | Conditions describe the current state of the resource. |  | Optional: \{\} <br /> |
+| `observedGeneration` _integer_ | ObservedGeneration is the .metadata.generation this status reflects. |  | Optional: \{\} <br /> |
+| `remoteID` _string_ | RemoteID is authentik's own identifier for the managed object. Its shape<br />differs by kind: a numeric primary key for providers, the slug for an<br />application, and a UUID for everything else.<br />Once set this is the authoritative handle for the object. Lookups prefer<br />it over the name, so that renaming the object on either side does not<br />cause the operator to lose track of it and create a duplicate. |  | Optional: \{\} <br /> |
+| `remoteName` _string_ | RemoteName is the name or slug last observed in authentik. Informational. |  | Optional: \{\} <br /> |
+| `authentikURL` _string_ | AuthentikURL is the instance this object was reconciled against.<br />A reference from another namespace compares this against its own<br />connection and refuses a mismatch. It matters more here than for a UUID:<br />providers are keyed by a small integer, so a primary key from a different<br />authentik will very likely name some other provider rather than fail. |  | Optional: \{\} <br /> |
+| `adopted` _boolean_ | Adopted records that this resource took over a pre-existing authentik<br />object rather than creating it. Once set it stays set, even if the<br />object is later deleted in authentik and recreated. |  | Optional: \{\} <br /> |
+| `effectiveDeletionPolicy` _[DeletionPolicy](#deletionpolicy)_ | EffectiveDeletionPolicy is what will happen to the authentik object when<br />this resource is deleted: spec.deletionPolicy when set, otherwise Orphan<br />for an adopted object and Delete for one this resource created. |  | Enum: [Delete Orphan] <br />Optional: \{\} <br /> |
+| `lastSyncedTime` _[Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.34/#time-v1-meta)_ | LastSyncedTime is when the resource last reconciled successfully. |  | Optional: \{\} <br /> |
+| `targetSlug` _string_ | TargetSlug is the slug of the application the binding is attached to. |  | Optional: \{\} <br /> |
 
 
 #### PropertyMapping

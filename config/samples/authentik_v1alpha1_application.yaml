@@ -31,3 +31,9 @@ spec:
 
   group: Observability
   openInNewTab: true
+
+  # Left out, access is restricted: the application is not Ready, and gets its
+  # provider, only once something is bound to it - see the PolicyBinding
+  # sample. Set public: true to admit every user when nothing is bound.
+  # access:
+  #   public: true

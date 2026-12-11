@@ -202,6 +202,8 @@ func conditionsOf(obj client.Object) ([]metav1.Condition, error) {
 		return o.Status.Conditions, nil
 	case *authentikv1alpha1.DockerServiceConnection:
 		return o.Status.Conditions, nil
+	case *authentikv1alpha1.PolicyBinding:
+		return o.Status.Conditions, nil
 	default:
 		return nil, fmt.Errorf("no condition accessor for %T", obj)
 	}

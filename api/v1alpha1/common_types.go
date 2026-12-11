@@ -152,6 +152,14 @@ const (
 	ReasonAPIError = "APIError"
 	// ReasonDeleting indicates the resource is being torn down.
 	ReasonDeleting = "Deleting"
+
+	// ReasonAccessPending means a restricted application has no enabled
+	// binding yet, so its provider has not been attached and nobody can use it.
+	ReasonAccessPending = "AccessPending"
+
+	// ReasonAccessUnrestricted means a restricted application has no enabled
+	// binding but already has a provider, so every user can use it.
+	ReasonAccessUnrestricted = "AccessUnrestricted"
 )
 
 // ManagedResourceStatus is embedded in every authentik-backed resource status.

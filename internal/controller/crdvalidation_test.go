@@ -673,3 +673,94 @@ func TestOutpostManagedOrReferenced(t *testing.T) {
 		})
 	}
 }
+
+// A binding attaches exactly one subject to exactly one target. Both rules are
+// CEL, so each is checked from the accepting side as well as the rejecting
+// one: a rule that never fires would pass the rejecting cases alone.
+func TestPolicyBindingShape(t *testing.T) {
+	c := envtestClient(t)
+	ctx := context.Background()
+	ns := newTestNamespace(t, ctx, c, "schema-policybinding")
+
+	group := &authentikv1alpha1.ExistingGroupReference{ExistingName: "example-group"}
+	user := &authentikv1alpha1.ExistingUserReference{ExistingUsername: "example-user"}
+	policy := &authentikv1alpha1.ExistingPolicyReference{ExistingName: "example-policy"}
+	byName := authentikv1alpha1.BindingApplicationTarget{Name: "example-app"}
+	bySlug := authentikv1alpha1.BindingApplicationTarget{ExistingSlug: "example-app"}
+
+	tests := []struct {
+		name    string
+		target  authentikv1alpha1.BindingApplicationTarget
+		group   *authentikv1alpha1.ExistingGroupReference
+		user    *authentikv1alpha1.ExistingUserReference
+		policy  *authentikv1alpha1.ExistingPolicyReference
+		wantErr string
+	}{
+		{name: "group-by-name", target: byName, group: group},
+		{name: "user-by-slug", target: bySlug, user: user},
+		{name: "policy-by-name", target: byName, policy: policy},
+		{name: "no-subject", target: byName, wantErr: "set exactly one of group, user or policy"},
+		{name: "two-subjects", target: byName, group: group, user: user, wantErr: "set exactly one of group, user or policy"},
+		{name: "three-subjects", target: byName, group: group, user: user, policy: policy, wantErr: "set exactly one of group, user or policy"},
+		{name: "no-target", group: group, wantErr: "set exactly one of name or existingSlug"},
+		{
+			name: "two-targets", group: group,
+			target:  authentikv1alpha1.BindingApplicationTarget{Name: "example-app", ExistingSlug: "example-app"},
+			wantErr: "set exactly one of name or existingSlug",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			binding := &authentikv1alpha1.PolicyBinding{
+				ObjectMeta: metav1.ObjectMeta{Name: tc.name, Namespace: ns},
+				Spec: authentikv1alpha1.PolicyBindingSpec{
+					ConnectionRef: authentikv1alpha1.ConnectionReference{Name: "primary"},
+					Target:        authentikv1alpha1.BindingTarget{Application: tc.target},
+					Group:         tc.group, User: tc.user, Policy: tc.policy,
+				},
+			}
+			assertAdmission(t, c.Create(ctx, binding), tc.wantErr)
+		})
+	}
+}
+
+// spec.access takes exactly one field, and only the value true: a false
+// would read as a decision while meaning nothing.
+func TestApplicationAccessShape(t *testing.T) {
+	c := envtestClient(t)
+	ctx := context.Background()
+	ns := newTestNamespace(t, ctx, c, "schema-app-access")
+
+	tests := []struct {
+		name    string
+		access  *authentikv1alpha1.ApplicationAccess
+		wantErr string
+	}{
+		{name: "unset"},
+		{name: "restricted", access: &authentikv1alpha1.ApplicationAccess{Restricted: ptr(true)}},
+		{name: "public", access: &authentikv1alpha1.ApplicationAccess{Public: ptr(true)}},
+		{name: "empty", access: &authentikv1alpha1.ApplicationAccess{}, wantErr: "set exactly one of restricted or public"},
+		{
+			name:    "both",
+			access:  &authentikv1alpha1.ApplicationAccess{Restricted: ptr(true), Public: ptr(true)},
+			wantErr: "set exactly one of restricted or public",
+		},
+		{name: "restricted-false", access: &authentikv1alpha1.ApplicationAccess{Restricted: ptr(false)}, wantErr: "restricted can only be true"},
+		{name: "public-false", access: &authentikv1alpha1.ApplicationAccess{Public: ptr(false)}, wantErr: "public can only be true"},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			app := &authentikv1alpha1.Application{
+				ObjectMeta: metav1.ObjectMeta{Name: tc.name, Namespace: ns},
+				Spec: authentikv1alpha1.ApplicationSpec{
+					ConnectionRef: authentikv1alpha1.ConnectionReference{Name: "primary"},
+					Slug:          tc.name,
+					Access:        tc.access,
+				},
+			}
+			assertAdmission(t, c.Create(ctx, app), tc.wantErr)
+		})
+	}
+}

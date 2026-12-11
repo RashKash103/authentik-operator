@@ -41,7 +41,8 @@ over its REST API using a token you supply.
 - It does **not** manage authentik users, groups or sources (not in scope for
   `v1alpha1`).
 - It does **not** manage authentik flows, stages, policies or property mappings
-  (not in scope for `v1alpha1`).
+  (not in scope for `v1alpha1`). It does bind existing groups, users and
+  policies to applications, with `PolicyBinding`.
 - It does **not** import your entire existing authentik configuration. It only
   touches objects it created, unless you explicitly opt in to adoption — see
   [ADR 0002](docs/decisions/0002-adoption-policy.md).
@@ -148,6 +149,7 @@ conversion webhooks until it graduates to `v1beta1`.
 | `KubernetesServiceConnection` | Namespaced | `akk8ssc`    |
 | `OAuth2Provider`              | Namespaced | `akoauth2`   |
 | `Outpost`                     | Namespaced | `akoutpost`  |
+| `PolicyBinding`               | Namespaced | `akpb`       |
 | `PropertyMapping`             | Namespaced | `akmapping`  |
 | `ProxyProvider`               | Namespaced | `akproxy`    |
 | `SAMLProvider`                | Namespaced | `aksaml`     |
@@ -394,6 +396,7 @@ a `kind` so a namespaced resource can choose either variant.
 | `SAMLProvider`   | A SAML provider, including its signing configuration.                             |
 | `ProxyProvider`  | A forward-auth/proxy provider fronted by an outpost.                              |
 | `Application`    | An authentik application, bound to exactly one provider.                          |
+| `PolicyBinding`  | Attaches an existing group, user or policy to an application: who may use it.     |
 
 ### Outposts
 

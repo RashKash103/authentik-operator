@@ -45,6 +45,36 @@ type applicationAdapter struct {
 	// observed holds the application as last read from authentik, so the
 	// controller can surface the resolved launch URL without re-fetching.
 	observed *api.Application
+
+	// enabledBindings is how many enabled bindings authentik holds for the
+	// application, counted before each update. A new application has none.
+	enabledBindings int32
+
+	// providerWithheld records that the declared provider was not attached
+	// because the application is restricted and has no binding yet.
+	providerWithheld bool
+}
+
+// providerAttached reports whether authentik already has any provider
+// attached to the application, primary or back-channel. Either is a way in:
+// an LDAP back-channel provider authenticates against the application's
+// bindings just as the primary one does.
+func (a *applicationAdapter) providerAttached() bool {
+	return a.observed != nil &&
+		(a.observed.Provider.Get() != nil || len(a.observed.BackchannelProviders) > 0)
+}
+
+// withholdProvider decides whether a restricted application must stay without
+// providers for now.
+//
+// An application with no provider cannot be signed in to. authentik lets
+// every user through an application that has no bindings, so attaching the
+// provider before a binding exists would open the application to everyone
+// for as long as that lasted. A provider already attached is never detached
+// here: that would be an outage, decided by a reconcile, for an application
+// that was open before the operator saw it.
+func (a *applicationAdapter) withholdProvider() bool {
+	return a.app.AccessRestricted() && a.enabledBindings == 0 && !a.providerAttached()
 }
 
 func (a *applicationAdapter) Kind() string { return "Application" }
@@ -129,6 +159,14 @@ func (a *applicationAdapter) Create(ctx context.Context) (string, error) {
 func (a *applicationAdapter) Update(ctx context.Context, id string) (bool, error) {
 	const op = "update application"
 
+	if a.observed != nil {
+		n, err := countEnabledBindings(ctx, a.client, a.observed.PbmUuid)
+		if err != nil {
+			return false, err
+		}
+		a.enabledBindings = n
+	}
+
 	// A full update, but not a destructive one: authentik keeps the current
 	// value of any field the request omits, and buildRequest omits every field
 	// the spec leaves unset. A field removed from the spec is therefore left as
@@ -166,7 +204,12 @@ func (a *applicationAdapter) buildRequest() api.ApplicationRequest {
 	// stop authenticating anyone. Omitting it from the full update would keep
 	// it too, but sending the observed value states the intent rather than
 	// relying on how authentik treats an absent field.
+	a.providerWithheld = false
 	switch {
+	case a.withholdProvider():
+		// Nothing is attached yet, and nothing will be until a binding
+		// exists. An omitted provider stays unset.
+		a.providerWithheld = a.providerID != nil
 	case a.providerID != nil:
 		req.SetProvider(*a.providerID)
 	case a.observed != nil && a.observed.Provider.IsSet():
@@ -174,6 +217,8 @@ func (a *applicationAdapter) buildRequest() api.ApplicationRequest {
 	}
 
 	switch {
+	case a.withholdProvider():
+		a.providerWithheld = a.providerWithheld || len(a.backchannelProviderIDs) > 0
 	case len(a.app.Spec.BackchannelProviderRefs) > 0:
 		req.SetBackchannelProviders(a.backchannelProviderIDs)
 	case a.observed != nil:

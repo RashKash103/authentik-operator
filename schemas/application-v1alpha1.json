@@ -27,6 +27,34 @@
     "spec": {
       "description": "ApplicationSpec defines an application in authentik.",
       "properties": {
+        "access": {
+          "description": "Access decides whether the application may be used by everyone when no\nbinding restricts it. Left unset, it is restricted: the application is\nnot Ready until authentik holds an enabled binding for it, and a new\napplication gets its provider only once it has one. Bind groups, users\nor policies to it with PolicyBinding resources, or in authentik.",
+          "properties": {
+            "public": {
+              "description": "Public allows every user to use the application when it has no\nbindings, which is how authentik treats an application on its own.",
+              "type": "boolean"
+            },
+            "restricted": {
+              "description": "Restricted requires at least one enabled binding in authentik before the\napplication is usable. A new application is created without its\nprovider, which is attached only once a binding exists, so there is no\nmoment at which every user can sign in to it.",
+              "type": "boolean"
+            }
+          },
+          "type": "object",
+          "x-kubernetes-validations": [
+            {
+              "message": "set exactly one of restricted or public",
+              "rule": "has(self.restricted) != has(self.public)"
+            },
+            {
+              "message": "restricted can only be true; to open the application set public: true instead",
+              "rule": "!has(self.restricted) || self.restricted"
+            },
+            {
+              "message": "public can only be true; to restrict the application set restricted: true instead",
+              "rule": "!has(self.public) || self.public"
+            }
+          ]
+        },
         "adoptionPolicy": {
           "default": "FailOnConflict",
           "description": "AdoptionPolicy controls what happens when an application with this slug\nalready exists in authentik.",
@@ -291,6 +319,11 @@
             "Orphan"
           ],
           "type": "string"
+        },
+        "enabledBindings": {
+          "description": "EnabledBindings is how many enabled bindings authentik held for the\napplication at the last reconcile, whoever created them.",
+          "format": "int32",
+          "type": "integer"
         },
         "lastSyncedTime": {
           "description": "LastSyncedTime is when the resource last reconciled successfully.",

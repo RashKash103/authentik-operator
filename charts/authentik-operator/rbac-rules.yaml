@@ -34,6 +34,7 @@
   - kubernetesserviceconnections
   - oauth2providers
   - outposts
+  - policybindings
   - propertymappings
   - proxyproviders
   - samlproviders
@@ -55,6 +56,7 @@
   - kubernetesserviceconnections/finalizers
   - oauth2providers/finalizers
   - outposts/finalizers
+  - policybindings/finalizers
   - proxyproviders/finalizers
   - samlproviders/finalizers
   verbs:
@@ -71,6 +73,7 @@
   - kubernetesserviceconnections/status
   - oauth2providers/status
   - outposts/status
+  - policybindings/status
   - propertymappings/status
   - proxyproviders/status
   - samlproviders/status

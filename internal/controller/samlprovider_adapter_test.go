@@ -113,6 +113,10 @@ func (c *stubClient) ResolveServiceConnection(context.Context, string) (string, 
 	return "", nil
 }
 
+func (c *stubClient) ResolveGroup(context.Context, string) (string, error)  { return "", nil }
+func (c *stubClient) ResolveUser(context.Context, string) (int32, error)    { return 0, nil }
+func (c *stubClient) ResolvePolicy(context.Context, string) (string, error) { return "", nil }
+
 // ptr is a terse literal-to-pointer helper for optional spec fields.
 func ptr[T any](v T) *T { return &v }
 

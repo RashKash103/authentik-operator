@@ -355,6 +355,31 @@ Fix the connection and deletion completes on its own.
     by nobody, and will cause `AdoptionConflict` the next time something claims
     that name. Clean it up in authentik yourself.
 
+### `AccessPending`
+
+**Not an error, but nobody can use the application yet.**
+
+The application is restricted (the default) and authentik holds no enabled
+binding for it. Its providers have been withheld, so nobody can sign in to it,
+which is the safe side of the problem. `Synced` is `True`: the sync itself
+succeeded.
+
+**Fix:** create a `PolicyBinding` targeting the application, or bind something
+to it in authentik. To make it usable by every user instead, set
+`spec.access.public: true`. See [Access control](../guides/access.md).
+
+### `AccessUnrestricted`
+
+**Every user can use the application.**
+
+The application is restricted, but has a provider attached and no enabled
+binding, so authentik admits everyone. This happens to an adopted application,
+or one created before the check existed. The operator does not detach the
+provider, because that would be an outage.
+
+**Fix:** bind a group, user or policy to it, or set `spec.access.public: true`
+if being open is intended.
+
 ## Summary
 
 | Reason | Types affected | Error? | Self-heals? | First thing to check |
@@ -368,6 +393,8 @@ Fix the connection and deletion completes on its own.
 | `InvalidSpec` | `Ready` | Yes | No | The message — it is authentik's |
 | `APIError` | `Ready`, `Synced` | Yes | Often | Token, then URL, then egress |
 | `Deleting` | `Ready` | No | Yes | Only matters if stuck |
+| `AccessPending` | `Ready` | No | Yes, once bound | Whether a `PolicyBinding` targets the application |
+| `AccessUnrestricted` | `Ready` | Yes | Yes, once bound | Who should be able to use the application |
 
 ## See also
 

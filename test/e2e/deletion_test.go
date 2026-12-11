@@ -48,6 +48,8 @@ func TestAdoptedApplicationIsOrphanedByDefault(t *testing.T) {
 	app := &authentikv1alpha1.Application{
 		ObjectMeta: metav1.ObjectMeta{Name: "adopted-app", Namespace: ns},
 		Spec: authentikv1alpha1.ApplicationSpec{
+			// Access control is not what this test is about.
+			Access:        publicAccess(),
 			ConnectionRef: authentikv1alpha1.ConnectionReference{Name: "primary"},
 			Slug:          slug,
 			Name:          "Adopted example",
@@ -92,6 +94,8 @@ func TestCreatedApplicationIsDeletedByDefault(t *testing.T) {
 	app := &authentikv1alpha1.Application{
 		ObjectMeta: metav1.ObjectMeta{Name: "created-app", Namespace: ns},
 		Spec: authentikv1alpha1.ApplicationSpec{
+			// Access control is not what this test is about.
+			Access:        publicAccess(),
 			ConnectionRef: authentikv1alpha1.ConnectionReference{Name: "primary"},
 			Slug:          slug,
 			Name:          "Created example",

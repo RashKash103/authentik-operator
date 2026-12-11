@@ -99,6 +99,25 @@ func (r ProviderReference) EffectiveKind() ProviderKind {
 // +kubebuilder:validation:Enum=all;any
 type ApplicationPolicyEngineMode string
 
+// ApplicationAccess says whether an application may be used by everyone when
+// no binding restricts it. Set exactly one field.
+// +kubebuilder:validation:XValidation:rule="has(self.restricted) != has(self.public)",message="set exactly one of restricted or public"
+// +kubebuilder:validation:XValidation:rule="!has(self.restricted) || self.restricted",message="restricted can only be true; to open the application set public: true instead"
+// +kubebuilder:validation:XValidation:rule="!has(self.public) || self.public",message="public can only be true; to restrict the application set restricted: true instead"
+type ApplicationAccess struct {
+	// Restricted requires at least one enabled binding in authentik before the
+	// application is usable. A new application is created without its
+	// provider, which is attached only once a binding exists, so there is no
+	// moment at which every user can sign in to it.
+	// +optional
+	Restricted *bool `json:"restricted,omitempty"`
+
+	// Public allows every user to use the application when it has no
+	// bindings, which is how authentik treats an application on its own.
+	// +optional
+	Public *bool `json:"public,omitempty"`
+}
+
 // ApplicationSpec defines an application in authentik.
 type ApplicationSpec struct {
 	// ConnectionRef selects the authentik instance this application lives in.
@@ -186,6 +205,14 @@ type ApplicationSpec struct {
 	// +optional
 	Adoption AdoptionPolicy `json:"adoptionPolicy,omitempty"`
 
+	// Access decides whether the application may be used by everyone when no
+	// binding restricts it. Left unset, it is restricted: the application is
+	// not Ready until authentik holds an enabled binding for it, and a new
+	// application gets its provider only once it has one. Bind groups, users
+	// or policies to it with PolicyBinding resources, or in authentik.
+	// +optional
+	Access *ApplicationAccess `json:"access,omitempty"`
+
 	// DeletionPolicy controls what happens to the authentik application when
 	// this resource is deleted.
 	//
@@ -216,6 +243,11 @@ type ApplicationStatus struct {
 	// to, whether taken from metaLaunchUrl or derived from the provider.
 	// +optional
 	LaunchURL string `json:"launchURL,omitempty"`
+
+	// EnabledBindings is how many enabled bindings authentik held for the
+	// application at the last reconcile, whoever created them.
+	// +optional
+	EnabledBindings *int32 `json:"enabledBindings,omitempty"`
 }
 
 // +kubebuilder:object:root=true
@@ -267,6 +299,12 @@ func (a *Application) ApplicationName() string {
 		return a.Spec.Name
 	}
 	return a.Name
+}
+
+// AccessRestricted reports whether the application needs a binding before it
+// may be used. Only an explicit public: true lifts the requirement.
+func (a *Application) AccessRestricted() bool {
+	return a.Spec.Access == nil || a.Spec.Access.Public == nil || !*a.Spec.Access.Public
 }
 
 // ProviderRefs returns every provider reference the spec makes, primary first.

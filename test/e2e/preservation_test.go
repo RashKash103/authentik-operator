@@ -97,6 +97,8 @@ func TestAdoptionPreservesUnmanagedApplicationFields(t *testing.T) {
 	app := &authentikv1alpha1.Application{
 		ObjectMeta: metav1.ObjectMeta{Name: "preserved-app", Namespace: ns},
 		Spec: authentikv1alpha1.ApplicationSpec{
+			// Access control is not what this test is about.
+			Access:        publicAccess(),
 			ConnectionRef: authentikv1alpha1.ConnectionReference{Name: "primary"},
 			Slug:          slug,
 			Name:          "Preserved example",

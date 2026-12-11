@@ -171,6 +171,8 @@ func TestApplicationWaitsForItsProvider(t *testing.T) {
 	app := &authentikv1alpha1.Application{
 		ObjectMeta: metav1.ObjectMeta{Name: "ordered", Namespace: ns},
 		Spec: authentikv1alpha1.ApplicationSpec{
+			// Access control is not what this test is about.
+			Access:        publicAccess(),
 			ConnectionRef: authentikv1alpha1.ConnectionReference{Name: "primary"},
 			Slug:          utils.UniqueName(ns, "ordered-app"),
 			Name:          "Ordered App",
@@ -329,6 +331,8 @@ func TestSAMLProviderAndApplication(t *testing.T) {
 	app := &authentikv1alpha1.Application{
 		ObjectMeta: metav1.ObjectMeta{Name: "saml-bound", Namespace: ns},
 		Spec: authentikv1alpha1.ApplicationSpec{
+			// Access control is not what this test is about.
+			Access:        publicAccess(),
 			ConnectionRef: authentikv1alpha1.ConnectionReference{Name: "primary"},
 			Slug:          utils.UniqueName(ns, "saml-bound"),
 			Name:          "SAML Bound",
@@ -517,4 +521,11 @@ func TestProviderRecreatedWhenDeletedRemotely(t *testing.T) {
 		t.Errorf("status still reports the deleted primary key %d", originalID)
 	}
 	t.Logf("recreated as %d after the original was deleted remotely", *provider.Status.ProviderID)
+}
+
+// publicAccess opts an Application out of the binding requirement, for tests
+// about something other than access control.
+func publicAccess() *authentikv1alpha1.ApplicationAccess {
+	public := true
+	return &authentikv1alpha1.ApplicationAccess{Public: &public}
 }

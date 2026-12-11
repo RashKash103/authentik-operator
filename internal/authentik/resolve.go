@@ -258,3 +258,110 @@ func (c *client) resolveUUID(
 		return "", ambiguousError(op, kind.String(), trimmed, len(matches))
 	}
 }
+
+// ResolveGroup implements Client. It maps a group name to the group's UUID.
+func (c *client) ResolveGroup(ctx context.Context, name string) (string, error) {
+	const op = "resolve group"
+
+	return c.resolveUUID(ctx, op, KindGroup, name, func(ctx context.Context, name string) ([]string, error) {
+		// Members are left out: a group's member list can be large, and only
+		// its primary key is needed here.
+		list, resp, err := c.api.CoreAPI.CoreGroupsList(ctx).
+			Name(name).
+			IncludeUsers(false).
+			PageSize(c.pageSize).
+			Execute()
+		if err != nil {
+			return nil, mapResponse(op, resp, err)
+		}
+		if list == nil {
+			return nil, transientMessage(op, "empty list response")
+		}
+		pks := make([]string, 0, len(list.Results))
+		for _, group := range list.Results {
+			if group.Name == name {
+				pks = append(pks, group.Pk)
+			}
+		}
+		return pks, nil
+	})
+}
+
+// ResolvePolicy implements Client. It maps a policy name to its UUID, across
+// every policy type.
+//
+// The policies endpoint offers only a fuzzy search, so the result is narrowed
+// to exact name matches here.
+func (c *client) ResolvePolicy(ctx context.Context, name string) (string, error) {
+	const op = "resolve policy"
+
+	return c.resolveUUID(ctx, op, KindPolicy, name, func(ctx context.Context, name string) ([]string, error) {
+		list, resp, err := c.api.PoliciesAPI.PoliciesAllList(ctx).
+			Search(name).
+			PageSize(c.pageSize).
+			Execute()
+		if err != nil {
+			return nil, mapResponse(op, resp, err)
+		}
+		if list == nil {
+			return nil, transientMessage(op, "empty list response")
+		}
+		pks := make([]string, 0, len(list.Results))
+		for _, policy := range list.Results {
+			if policy.Name == name {
+				pks = append(pks, policy.Pk)
+			}
+		}
+		return pks, nil
+	})
+}
+
+// ResolveUser implements Client. It maps a username to the user's integer
+// primary key.
+//
+// Unlike ResolveProvider, a numeric value is not taken as a primary key:
+// usernames may be numeric, and reading one as a key would bind a different
+// user.
+func (c *client) ResolveUser(ctx context.Context, username string) (int32, error) {
+	const op = "resolve user"
+
+	trimmed := strings.TrimSpace(username)
+	if trimmed == "" {
+		return 0, notFoundError(op, KindUser.String(), username)
+	}
+	if cached, ok := c.cache.Get(c.connID, KindUser, trimmed); ok {
+		if pk, err := strconv.ParseInt(cached, 10, 32); err == nil {
+			return int32(pk), nil
+		}
+		c.cache.Invalidate(c.connID, KindUser, trimmed)
+	}
+
+	list, resp, err := c.api.CoreAPI.CoreUsersList(ctx).
+		Username(trimmed).
+		PageSize(c.pageSize).
+		Execute()
+	if err != nil {
+		return 0, mapResponse(op, resp, err)
+	}
+	if list == nil {
+		return 0, transientMessage(op, "empty list response")
+	}
+	var matches []int32
+	for _, user := range list.Results {
+		if user.Username == trimmed {
+			matches = append(matches, user.Pk)
+		}
+	}
+
+	switch len(matches) {
+	case 0:
+		c.cache.Invalidate(c.connID, KindUser, trimmed)
+		return 0, notFoundError(op, KindUser.String(), trimmed)
+	case 1:
+		c.cache.Set(c.connID, KindUser, trimmed, strconv.FormatInt(int64(matches[0]), 10))
+		return matches[0], nil
+	default:
+		c.cache.Invalidate(c.connID, KindUser, trimmed)
+		return 0, ambiguousError(op, KindUser.String(), trimmed, len(matches))
+	}
+}
