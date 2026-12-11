@@ -105,6 +105,24 @@ profile. Within those limits it has four kinds of reach:
 | Docker host credentials (`DockerServiceConnection`) | A `Secret` referenced by the connection | Control of the Docker daemon, which on most hosts is equivalent to root on that host.                                                     |
 | The operator's own ServiceAccount token | Projected into the manager Pod                 | Read access to every `Secret` the operator is permitted to read, plus the ability to rewrite the custom resources it manages.             |
 
+### Running with a least-privilege token
+
+The operator does not need an administrator token. A role holding the
+permissions in
+[`test/authentik/operator-permissions.txt`](test/authentik/operator-permissions.txt)
+covers every kind, and the end-to-end suite runs the operator with exactly that
+role. That bounds a leaked operator token to the kinds it manages, and to
+reading the objects it references. It cannot create users or groups, edit
+flows, or read other tokens.
+[`test/authentik/operator-role.sh`](test/authentik/operator-role.sh) sets it
+up; the [API token guide](docs/getting-started/api-token.md#give-it-a-least-privilege-role)
+explains each part.
+
+One feature needs more. `Outpost.spec.writeTokenTo` reads an outpost's token
+key, which needs `authentik_core.view_token_key`. Granted globally, that
+permission reads every token in authentik, administrators' included, so grant
+it only on the outpost's own token object.
+
 The operator never logs token or secret values. It records `Secret` names and
 namespaces in events, conditions and logs, which are themselves useful to an
 attacker mapping the cluster — treat operator logs as sensitive.

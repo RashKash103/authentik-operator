@@ -234,6 +234,18 @@ jobs:
           kubectl -n authentik-operator-system rollout status \
             deployment/authentik-operator-controller-manager --timeout=180s
 
+      # The operator runs with the least-privilege role the API token guide
+      # documents, not the bootstrap administrator token, so a permission the
+      # operator needs and the documented role lacks fails here. The
+      # administrator token remains AUTHENTIK_TOKEN, which the suite uses only
+      # to create fixtures out of band.
+      - name: Create the operator's least-privilege token
+        run: |
+          set -euo pipefail
+          token="$(test/authentik/operator-role.sh)"
+          echo "::add-mask::${token}"
+          echo "AUTHENTIK_OPERATOR_TOKEN=${token}" >> "${GITHUB_ENV}"
+
       - name: Run E2E suite
         env:
           IMG: authentik-operator:e2e

@@ -1,0 +1,48 @@
+# The authentik permissions the operator needs, one per line, granted globally
+# to the role its service account holds. test/authentik/operator-role.sh reads
+# this file, the E2E suite runs the operator with exactly these, and the
+# API token guide includes it verbatim.
+
+# Objects the operator creates, updates and deletes.
+authentik_core.add_application
+authentik_core.change_application
+authentik_core.delete_application
+authentik_core.view_application
+authentik_providers_oauth2.add_oauth2provider
+authentik_providers_oauth2.change_oauth2provider
+authentik_providers_oauth2.delete_oauth2provider
+authentik_providers_oauth2.view_oauth2provider
+authentik_providers_proxy.add_proxyprovider
+authentik_providers_proxy.change_proxyprovider
+authentik_providers_proxy.delete_proxyprovider
+authentik_providers_proxy.view_proxyprovider
+authentik_providers_saml.add_samlprovider
+authentik_providers_saml.change_samlprovider
+authentik_providers_saml.delete_samlprovider
+authentik_providers_saml.view_samlprovider
+authentik_outposts.add_outpost
+authentik_outposts.change_outpost
+authentik_outposts.delete_outpost
+authentik_outposts.view_outpost
+authentik_outposts.add_kubernetesserviceconnection
+authentik_outposts.change_kubernetesserviceconnection
+authentik_outposts.delete_kubernetesserviceconnection
+authentik_outposts.view_kubernetesserviceconnection
+authentik_outposts.add_dockerserviceconnection
+authentik_outposts.change_dockerserviceconnection
+authentik_outposts.delete_dockerserviceconnection
+authentik_outposts.view_dockerserviceconnection
+authentik_policies.add_policybinding
+authentik_policies.change_policybinding
+authentik_policies.delete_policybinding
+authentik_policies.view_policybinding
+
+# Objects the operator only references by name.
+authentik_core.view_provider
+authentik_outposts.view_outpostserviceconnection
+authentik_flows.view_flow
+authentik_core.view_propertymapping
+authentik_crypto.view_certificatekeypair
+authentik_core.view_group
+authentik_core.view_user
+authentik_policies.view_policy

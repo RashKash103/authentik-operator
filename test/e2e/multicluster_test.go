@@ -48,7 +48,7 @@ func connectionWithCluster(t *testing.T, ctx context.Context, c client.Client, c
 
 	ns := utils.NewNamespace(t, ctx, c)
 	utils.CreateSecret(t, ctx, c, ns, "authentik-token", map[string]string{
-		"token": cfg.AuthentikToken,
+		"token": cfg.OperatorToken,
 	})
 
 	conn := &authentikv1alpha1.AuthentikConnection{

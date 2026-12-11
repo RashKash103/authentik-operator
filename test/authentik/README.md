@@ -103,6 +103,19 @@ curl -sS -H "Authorization: Bearer $AUTHENTIK_TOKEN" \
   "$AUTHENTIK_URL/api/v3/core/users/me/" | jq .
 ```
 
+### Running the operator with least privilege
+
+The bootstrap token is an administrator's. CI runs the operator with the
+least-privilege role from the API token guide instead, and keeps the bootstrap
+token for creating test fixtures. To do the same locally:
+
+```shell
+export AUTHENTIK_OPERATOR_TOKEN=$(test/authentik/operator-role.sh)
+```
+
+`operator-role.sh` creates the role and service account if they are missing,
+and prints a new token each run.
+
 ### From inside a kind cluster
 
 The server port is published on all host interfaces, so a pod can reach it via

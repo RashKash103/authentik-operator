@@ -16,9 +16,8 @@ in the meantime every action the operator takes is attributed to them.
 4. Set **User type** to **Service account**.
 5. Save.
 
-Then grant it permissions. Give it the narrowest set that covers the kinds you
-actually use — if you never create outposts, it does not need outpost
-permissions.
+Do not add it to an administrators group. Give it a role instead, holding
+only the permissions the operator uses.
 
 !!! danger "A token is as powerful as the account behind it"
 
@@ -26,6 +25,65 @@ permissions.
     `Secret` — create users, rewrite flows, and mint access to every application
     authentik fronts. Scope it deliberately. See
     [Security](../operations/security.md).
+
+### Give it a least-privilege role
+
+These are every permission the operator needs, and no more. The E2E suite runs
+the operator with exactly this list, so a permission it needs and lacks shows up
+as a failing test, not in your cluster.
+
+```text title="test/authentik/operator-permissions.txt"
+--8<-- "test/authentik/operator-permissions.txt"
+```
+
+They fall into two groups:
+
+- **Kinds the operator manages** (applications, the three provider types,
+  outposts, both service connection types, policy bindings) get view, add,
+  change and delete.
+- **Objects it only references by name** (flows, property mappings,
+  certificates, groups, users, policies, providers it does not manage, and
+  service connections) get view only. The operator never creates or changes
+  them.
+
+To trim the list further, drop the four permissions of each kind you will
+never declare. A missing permission fails loudly: the resource reports
+`APIError` with a 403 naming the action.
+
+**In the authentik UI:**
+
+1. Go to **Directory → Roles**, create a role named `authentik-operator`.
+2. On the role, open **Permissions → Assign permission**, and add each
+   permission above as a global permission.
+3. Go to **Directory → Users**, open the service account, and under **Roles**
+   assign `authentik-operator`.
+
+**Or with the API,** from a checkout of this repository, using an
+administrator's token only for the setup:
+
+```sh
+AUTHENTIK_URL=https://authentik.example.com \
+AUTHENTIK_TOKEN="$ADMIN_TOKEN" \
+  test/authentik/operator-role.sh > operator-token
+```
+
+The script creates the role and a service account named `authentik-operator`,
+grants exactly the permissions above, and prints a new API token for the
+account. It is safe to run again: it reuses the role and account and issues a
+fresh token. Revoke tokens you replace. It needs `curl` and `jq`.
+
+!!! warning "`Outpost.spec.writeTokenTo` needs a far stronger permission"
+
+    Copying an outpost's token into a `Secret` reads the token's key, which
+    needs `authentik_core.view_token_key`. Granted **globally**, that lets the
+    operator read the key of **every token in authentik, including
+    administrators'**, which makes the role worth no less than an admin token.
+
+    Grant it on the outpost's token object only. In the UI, open the token
+    under **Directory → Tokens and App passwords**, then **Permissions**, and
+    assign `view_token_key` to the role there. Or deploy the outpost without
+    `writeTokenTo` and handle its token another way. The base role above
+    leaves it out for this reason.
 
 ## 2. Create the token
 
@@ -168,7 +226,7 @@ A healthy connection reports `Ready=True` with reason `Succeeded`, populates
 
 | Symptom | Likely cause |
 | --- | --- |
-| `Ready=False`, reason `APIError`, message mentions 403 | Wrong token, wrong intent (App password rather than API Token), expired token, or a trailing newline in the `Secret` value. |
+| `Ready=False`, reason `APIError`, message mentions 403 | Wrong token, wrong intent (App password rather than API Token), expired token, or a trailing newline in the `Secret` value. On a resource rather than the connection: the role lacks a permission for that kind. |
 | `Ready=False`, reason `APIError`, message mentions connection refused or timeout | Wrong URL, DNS the cluster cannot resolve, or a `NetworkPolicy` blocking egress. |
 | `Ready=False`, reason `APIError`, message mentions certificate | Private CA. Set `caBundleSecretRef` rather than reaching for `insecureSkipTLSVerify`. |
 | `Ready=False`, reason `ReferenceNotFound` | The `Secret` or its key does not exist in the namespace the operator looked in. |

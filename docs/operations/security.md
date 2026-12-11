@@ -122,8 +122,14 @@ its bytes. The operator does not copy it into their namespace, echo it in
 ### Scope the authentik token
 
 Create a dedicated authentik service account rather than reusing a human
-administrator's token. Grant it only what the kinds you actually use require —
-if you never create outposts, it needs no outpost permissions.
+administrator's token, and give it the
+[least-privilege role](../getting-started/api-token.md#give-it-a-least-privilege-role)
+rather than an administrators group. Drop the permissions of any kind you
+never declare.
+
+Keep `authentik_core.view_token_key` off that role. Granted globally it reads
+every token's key, administrators' included; `Outpost.spec.writeTokenTo` needs
+it only on the outpost's own token object.
 
 Give each tenant or environment its own token and its own `AuthentikConnection`.
 A single shared admin token behind a `ClusterAuthentikConnection` collapses every
