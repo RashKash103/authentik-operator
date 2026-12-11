@@ -209,11 +209,19 @@ func (p *SAMLProvider) ConnectionRef() ConnectionReference { return p.Spec.Conne
 
 // DeletionPolicy implements controller.ManagedObject.
 func (p *SAMLProvider) DeletionPolicy() DeletionPolicy {
-	return EffectiveDeletionPolicy(p.Spec.Deletion, p.ManagedStatus())
+	return EffectiveDeletionPolicy(p.Spec.Deletion, p.Spec.Management, p.ManagedStatus())
 }
 
 // AdoptionPolicy implements controller.ManagedObject.
 func (p *SAMLProvider) AdoptionPolicy() AdoptionPolicy { return p.Spec.Adoption }
+
+// ManagementPolicy implements the managed-object contract. Unset means Manage.
+func (p *SAMLProvider) ManagementPolicy() ManagementPolicy {
+	if p.Spec.Management == "" {
+		return ManagementPolicyManage
+	}
+	return p.Spec.Management
+}
 
 // ManagedStatus implements controller.ManagedObject.
 func (p *SAMLProvider) ManagedStatus() *ManagedResourceStatus {

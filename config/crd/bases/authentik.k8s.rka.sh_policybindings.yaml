@@ -128,6 +128,18 @@ spec:
                 required:
                 - existingName
                 type: object
+              managementPolicy:
+                description: |-
+                  ManagementPolicy says whether the operator writes to authentik. Manage,
+                  the default when unset, creates and updates the object to match this
+                  spec. Observe never writes: the object must already exist, it is only
+                  recorded, differences from this spec are reported in the DriftDetected
+                  condition, and deleting this resource always leaves it in place.
+                  Switching from Observe to Manage applies the spec.
+                enum:
+                - Manage
+                - Observe
+                type: string
               negate:
                 description: |-
                   Negate inverts the binding's result. Left unset, authentik's value is

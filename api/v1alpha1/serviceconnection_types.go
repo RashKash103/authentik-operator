@@ -40,6 +40,15 @@ type ServiceConnectionCommonSpec struct {
 	// +optional
 	Adoption AdoptionPolicy `json:"adoptionPolicy,omitempty"`
 
+	// ManagementPolicy says whether the operator writes to authentik. Manage,
+	// the default when unset, creates and updates the object to match this
+	// spec. Observe never writes: the object must already exist, it is only
+	// recorded, differences from this spec are reported in the DriftDetected
+	// condition, and deleting this resource always leaves it in place.
+	// Switching from Observe to Manage applies the spec.
+	// +optional
+	Management ManagementPolicy `json:"managementPolicy,omitempty"`
+
 	// DeletionPolicy controls what happens to the authentik service connection
 	// when this resource is deleted.
 	//
@@ -133,11 +142,19 @@ func (c *KubernetesServiceConnection) ConnectionRef() ConnectionReference {
 
 // DeletionPolicy implements controller.ManagedObject.
 func (c *KubernetesServiceConnection) DeletionPolicy() DeletionPolicy {
-	return EffectiveDeletionPolicy(c.Spec.Deletion, c.ManagedStatus())
+	return EffectiveDeletionPolicy(c.Spec.Deletion, c.Spec.Management, c.ManagedStatus())
 }
 
 // AdoptionPolicy implements controller.ManagedObject.
 func (c *KubernetesServiceConnection) AdoptionPolicy() AdoptionPolicy { return c.Spec.Adoption }
+
+// ManagementPolicy implements the managed-object contract. Unset means Manage.
+func (c *KubernetesServiceConnection) ManagementPolicy() ManagementPolicy {
+	if c.Spec.Management == "" {
+		return ManagementPolicyManage
+	}
+	return c.Spec.Management
+}
 
 // ManagedStatus implements controller.ManagedObject.
 func (c *KubernetesServiceConnection) ManagedStatus() *ManagedResourceStatus {
@@ -228,11 +245,19 @@ func (c *DockerServiceConnection) ConnectionRef() ConnectionReference {
 
 // DeletionPolicy implements controller.ManagedObject.
 func (c *DockerServiceConnection) DeletionPolicy() DeletionPolicy {
-	return EffectiveDeletionPolicy(c.Spec.Deletion, c.ManagedStatus())
+	return EffectiveDeletionPolicy(c.Spec.Deletion, c.Spec.Management, c.ManagedStatus())
 }
 
 // AdoptionPolicy implements controller.ManagedObject.
 func (c *DockerServiceConnection) AdoptionPolicy() AdoptionPolicy { return c.Spec.Adoption }
+
+// ManagementPolicy implements the managed-object contract. Unset means Manage.
+func (c *DockerServiceConnection) ManagementPolicy() ManagementPolicy {
+	if c.Spec.Management == "" {
+		return ManagementPolicyManage
+	}
+	return c.Spec.Management
+}
 
 // ManagedStatus implements controller.ManagedObject.
 func (c *DockerServiceConnection) ManagedStatus() *ManagedResourceStatus {

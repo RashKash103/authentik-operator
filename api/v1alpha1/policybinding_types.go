@@ -129,6 +129,15 @@ type PolicyBindingSpec struct {
 	// +optional
 	Adoption AdoptionPolicy `json:"adoptionPolicy,omitempty"`
 
+	// ManagementPolicy says whether the operator writes to authentik. Manage,
+	// the default when unset, creates and updates the object to match this
+	// spec. Observe never writes: the object must already exist, it is only
+	// recorded, differences from this spec are reported in the DriftDetected
+	// condition, and deleting this resource always leaves it in place.
+	// Switching from Observe to Manage applies the spec.
+	// +optional
+	Management ManagementPolicy `json:"managementPolicy,omitempty"`
+
 	// DeletionPolicy controls whether deleting this resource deletes the
 	// binding in authentik. Left unset, a binding this resource created is
 	// deleted with it, and an adopted one is left in place; see
@@ -180,11 +189,19 @@ func (b *PolicyBinding) ConnectionRef() ConnectionReference { return b.Spec.Conn
 
 // DeletionPolicy implements the managed-object contract.
 func (b *PolicyBinding) DeletionPolicy() DeletionPolicy {
-	return EffectiveDeletionPolicy(b.Spec.Deletion, b.ManagedStatus())
+	return EffectiveDeletionPolicy(b.Spec.Deletion, b.Spec.Management, b.ManagedStatus())
 }
 
 // AdoptionPolicy implements the managed-object contract.
 func (b *PolicyBinding) AdoptionPolicy() AdoptionPolicy { return b.Spec.Adoption }
+
+// ManagementPolicy implements the managed-object contract. Unset means Manage.
+func (b *PolicyBinding) ManagementPolicy() ManagementPolicy {
+	if b.Spec.Management == "" {
+		return ManagementPolicyManage
+	}
+	return b.Spec.Management
+}
 
 // ManagedStatus implements the managed-object contract.
 func (b *PolicyBinding) ManagedStatus() *ManagedResourceStatus {

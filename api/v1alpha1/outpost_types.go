@@ -135,6 +135,15 @@ type OutpostSpec struct {
 	// +optional
 	Adoption AdoptionPolicy `json:"adoptionPolicy,omitempty"`
 
+	// ManagementPolicy says whether the operator writes to authentik. Manage,
+	// the default when unset, creates and updates the object to match this
+	// spec. Observe never writes: the object must already exist, it is only
+	// recorded, differences from this spec are reported in the DriftDetected
+	// condition, and deleting this resource always leaves it in place.
+	// Switching from Observe to Manage applies the spec.
+	// +optional
+	Management ManagementPolicy `json:"managementPolicy,omitempty"`
+
 	// DeletionPolicy controls what happens to the authentik outpost when this
 	// resource is deleted.
 	//
@@ -223,7 +232,7 @@ func (o *Outpost) DeletionPolicy() DeletionPolicy {
 	if o.ReferencesExisting() {
 		return DeletionPolicyOrphan
 	}
-	return EffectiveDeletionPolicy(o.Spec.Deletion, o.ManagedStatus())
+	return EffectiveDeletionPolicy(o.Spec.Deletion, o.Spec.Management, o.ManagedStatus())
 }
 
 // ReferencesExisting reports whether this resource points at an outpost that
@@ -243,6 +252,14 @@ func (o *Outpost) AdoptionPolicy() AdoptionPolicy {
 		return AdoptionPolicyAdoptExisting
 	}
 	return o.Spec.Adoption
+}
+
+// ManagementPolicy implements the managed-object contract. Unset means Manage.
+func (o *Outpost) ManagementPolicy() ManagementPolicy {
+	if o.Spec.Management == "" {
+		return ManagementPolicyManage
+	}
+	return o.Spec.Management
 }
 
 // ManagedStatus implements controller.ManagedObject.

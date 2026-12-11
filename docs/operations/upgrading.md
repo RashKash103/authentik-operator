@@ -113,6 +113,27 @@ one declared, so it stays empty while a provider is withheld.
 Install the new `PolicyBinding` CRD along with the changed `Application` CRD:
 Helm does not upgrade CRDs. See [Before anything else: CRDs](#before-anything-else-crds).
 
+### New: observe an object without managing it
+
+Every managed kind gains `spec.managementPolicy`. `Manage`, the default, is
+what the operator has always done. `Observe` never writes to authentik and
+reports differences in a new `DriftDetected` condition instead. An `export`
+command writes the resources describing an existing installation in `Observe`.
+See [Importing an existing installation](../guides/importing.md).
+
+Nothing changes for existing resources.
+
+!!! danger "Apply the new CRDs before using `Observe`"
+
+    With the previous CRDs installed, the API server drops `managementPolicy`
+    as an unknown field, and the operator **manages** the resource: it writes
+    to authentik. Apply the CRDs first (see the top of this page), then check
+    the field survives:
+
+    ```sh
+    kubectl explain application.spec.managementPolicy
+    ```
+
 ### Fields left out of a manifest are no longer overwritten
 
 Adopting an object with a minimal manifest used to overwrite parts of it in

@@ -47,6 +47,8 @@ type ManagedObject interface {
 	DeletionPolicy() authentikv1alpha1.DeletionPolicy
 	// AdoptionPolicy says what to do when a same-named object already exists.
 	AdoptionPolicy() authentikv1alpha1.AdoptionPolicy
+	// ManagementPolicy says whether the operator may write to authentik.
+	ManagementPolicy() authentikv1alpha1.ManagementPolicy
 	// ManagedStatus exposes the embedded status for the engine to write.
 	ManagedStatus() *authentikv1alpha1.ManagedResourceStatus
 }
@@ -106,6 +108,9 @@ type SyncOutcome struct {
 	Adopted bool
 	// Updated is true when drift was corrected.
 	Updated bool
+	// Drift lists where authentik differs from the spec. It is only filled
+	// under managementPolicy Observe; under Manage, drift is corrected.
+	Drift []FieldDrift
 }
 
 // Sync drives one resource through create, adopt, drift-correct or delete.
@@ -134,7 +139,7 @@ func ensureRemote(ctx context.Context, req SyncRequest) (SyncOutcome, error) {
 			return SyncOutcome{}, err
 		}
 		if exists {
-			changed, err := req.Adapter.Update(ctx, status.RemoteID)
+			changed, drift, err := reconcileExisting(ctx, req, status.RemoteID)
 			if err != nil {
 				return SyncOutcome{}, err
 			}
@@ -142,11 +147,12 @@ func ensureRemote(ctx context.Context, req SyncRequest) (SyncOutcome, error) {
 				req.recordf(corev1.EventTypeNormal, "DriftCorrected",
 					"Updated %s %q in authentik to match spec", req.Adapter.Kind(), req.Adapter.DesiredName())
 			}
-			return SyncOutcome{RemoteID: status.RemoteID, Updated: changed}, nil
+			return SyncOutcome{RemoteID: status.RemoteID, Updated: changed, Drift: drift}, nil
 		}
 
 		// The object was deleted out from under us. Recreate it rather than
-		// wedging: the spec is still the declared intent.
+		// wedging: the spec is still the declared intent. Under Observe it is
+		// reported as missing instead, below.
 		logger.Info("recorded authentik object is gone, recreating",
 			"kind", req.Adapter.Kind(), "remoteID", status.RemoteID)
 		req.recordf(corev1.EventTypeWarning, "RemoteObjectMissing",
@@ -162,6 +168,10 @@ func ensureRemote(ctx context.Context, req SyncRequest) (SyncOutcome, error) {
 		// Nothing there; create it below.
 	default:
 		return SyncOutcome{}, err
+	}
+
+	if observing(req) {
+		return SyncOutcome{}, &ObservedMissingError{Kind: req.Adapter.Kind(), Name: req.Adapter.DesiredName()}
 	}
 
 	id, err := req.Adapter.Create(ctx)
@@ -181,6 +191,20 @@ func adopt(ctx context.Context, req SyncRequest, existingID string) (SyncOutcome
 	// previous reconcile crashed between creating and writing status.
 	wasOurs := status.RemoteID == existingID
 
+	// Observing takes nothing over: it writes nothing, and leaves the object
+	// in place on deletion. So it needs no adoption policy to read an
+	// existing object.
+	if !wasOurs && observing(req) {
+		req.recordf(corev1.EventTypeNormal, "Observing",
+			"Observing pre-existing %s %q in authentik; nothing is written while managementPolicy is Observe",
+			req.Adapter.Kind(), req.Adapter.DesiredName())
+		_, drift, err := reconcileExisting(ctx, req, existingID)
+		if err != nil {
+			return SyncOutcome{}, err
+		}
+		return SyncOutcome{RemoteID: existingID, Adopted: true, Drift: drift}, nil
+	}
+
 	if !wasOurs && req.Object.AdoptionPolicy() != authentikv1alpha1.AdoptionPolicyAdoptExisting {
 		return SyncOutcome{}, &AdoptionConflictError{
 			Kind: req.Adapter.Kind(),
@@ -189,7 +213,7 @@ func adopt(ctx context.Context, req SyncRequest, existingID string) (SyncOutcome
 		}
 	}
 
-	changed, err := req.Adapter.Update(ctx, existingID)
+	changed, drift, err := reconcileExisting(ctx, req, existingID)
 	if err != nil {
 		return SyncOutcome{}, err
 	}
@@ -219,7 +243,29 @@ func adopt(ctx context.Context, req SyncRequest, existingID string) (SyncOutcome
 				req.Adapter.Kind(), req.Adapter.DesiredName())
 		}
 	}
-	return SyncOutcome{RemoteID: existingID, Adopted: !wasOurs, Updated: changed}, nil
+	return SyncOutcome{RemoteID: existingID, Adopted: !wasOurs, Updated: changed, Drift: drift}, nil
+}
+
+func observing(req SyncRequest) bool {
+	return req.Object.ManagementPolicy() == authentikv1alpha1.ManagementPolicyObserve
+}
+
+// reconcileExisting brings an existing object towards the spec, or under
+// Observe, only reports how far from it the object is. This is the single
+// place an existing object is written, which is what makes Observe a
+// guarantee rather than a convention.
+func reconcileExisting(ctx context.Context, req SyncRequest, id string) (bool, []FieldDrift, error) {
+	if observing(req) {
+		reader, ok := req.Adapter.(driftReader)
+		if !ok {
+			return false, nil, fmt.Errorf("%w: %s does not support managementPolicy Observe",
+				authentik.ErrValidation, req.Adapter.Kind())
+		}
+		drift, err := reader.Drift(ctx, id)
+		return false, drift, err
+	}
+	changed, err := req.Adapter.Update(ctx, id)
+	return changed, nil, err
 }
 
 // Finalize removes the authentik object when the resource is being deleted.
@@ -324,6 +370,9 @@ func ResultFor(err error) (reason string, requeue bool) {
 		return authentikv1alpha1.ReasonSucceeded, false
 	case IsAdoptionConflict(err):
 		return authentikv1alpha1.ReasonAdoptionConflict, false
+	case errors.As(err, new(*ObservedMissingError)):
+		// It may be created in authentik later; keep looking.
+		return authentikv1alpha1.ReasonObservedObjectMissing, true
 	case IsSecretOwnershipError(err):
 		// The Secret belongs to something else and will not start belonging to
 		// us on its own; retrying would just overwrite it later.

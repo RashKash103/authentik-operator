@@ -100,9 +100,11 @@ object:
 | --- | --- | --- | --- |
 | Created by this resource | Deleted | Deleted | Kept |
 | Adopted (`status.adopted: true`) | **Kept** | Deleted | Kept |
+| Observed (`managementPolicy: Observe`) | Kept | Kept | Kept |
 
 An adopted object existed before the resource did, so removing the manifest
-leaves it where it was. `status.effectiveDeletionPolicy` shows which policy
+leaves it where it was. An observed one was never written by the resource at
+all; see [Importing an existing installation](importing.md). `status.effectiveDeletionPolicy` shows which policy
 applies to each resource.
 
 `status.adopted` is set once and never cleared. An adopted object that is later

@@ -168,11 +168,19 @@ func (p *ProxyProvider) ConnectionRef() ConnectionReference { return p.Spec.Conn
 
 // DeletionPolicy implements controller.ManagedObject.
 func (p *ProxyProvider) DeletionPolicy() DeletionPolicy {
-	return EffectiveDeletionPolicy(p.Spec.Deletion, p.ManagedStatus())
+	return EffectiveDeletionPolicy(p.Spec.Deletion, p.Spec.Management, p.ManagedStatus())
 }
 
 // AdoptionPolicy implements controller.ManagedObject.
 func (p *ProxyProvider) AdoptionPolicy() AdoptionPolicy { return p.Spec.Adoption }
+
+// ManagementPolicy implements the managed-object contract. Unset means Manage.
+func (p *ProxyProvider) ManagementPolicy() ManagementPolicy {
+	if p.Spec.Management == "" {
+		return ManagementPolicyManage
+	}
+	return p.Spec.Management
+}
 
 // ManagedStatus implements controller.ManagedObject.
 func (p *ProxyProvider) ManagedStatus() *ManagedResourceStatus {

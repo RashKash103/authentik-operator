@@ -21,6 +21,7 @@ import (
 	"fmt"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -112,14 +113,22 @@ func (r *ApplicationReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 
 	r.recordIdentity(&app, outcome, adapter)
 
-	result := r.markAccess(&app, adapter)
+	var result ctrl.Result
+	if app.ManagementPolicy() == authentikv1alpha1.ManagementPolicyObserve {
+		// Access gating writes the provider; observing writes nothing, so it
+		// reports drift instead.
+		result = MarkOutcome(&app.Status.Conditions, &app, outcome)
+	} else {
+		meta.RemoveStatusCondition(&app.Status.Conditions, authentikv1alpha1.ConditionDriftDetected)
+		result = r.markAccess(&app, adapter)
+	}
 	if err := r.Status().Update(ctx, &app); err != nil {
 		return ctrl.Result{}, client.IgnoreNotFound(err)
 	}
 	if result.RequeueAfter > 0 {
 		// Bindings are usually created by PolicyBinding resources, whose
 		// changes enqueue this application; the requeue catches bindings made
-		// in authentik directly.
+		// in authentik directly, and observed drift.
 		return result, nil
 	}
 

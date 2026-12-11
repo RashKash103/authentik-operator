@@ -104,7 +104,7 @@ func (r *PolicyBindingReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 	status.LastSyncedTime = &now
 	binding.Status.TargetSlug = adapter.targetSlug
 
-	MarkReady(&binding.Status.Conditions, binding.Generation)
+	result := MarkOutcome(&binding.Status.Conditions, &binding, outcome)
 	if err := r.Status().Update(ctx, &binding); err != nil {
 		return ctrl.Result{}, client.IgnoreNotFound(err)
 	}
@@ -112,7 +112,7 @@ func (r *PolicyBindingReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 	log.FromContext(ctx).V(1).Info("reconciled policy binding",
 		"binding", adapter.DesiredName(), "created", outcome.Created,
 		"adopted", outcome.Adopted, "updated", outcome.Updated)
-	return ctrl.Result{}, nil
+	return result, nil
 }
 
 // resolveTarget finds the application the binding attaches to and records its

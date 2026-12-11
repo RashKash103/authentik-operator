@@ -764,3 +764,53 @@ func TestApplicationAccessShape(t *testing.T) {
 		})
 	}
 }
+
+// managementPolicy is an enum on every managed kind; the Application and the
+// embedded provider spec cover the two places the field is declared from.
+func TestManagementPolicyShape(t *testing.T) {
+	c := envtestClient(t)
+	ctx := context.Background()
+	ns := newTestNamespace(t, ctx, c, "schema-management")
+
+	tests := []struct {
+		name    string
+		policy  authentikv1alpha1.ManagementPolicy
+		wantErr string
+	}{
+		{name: "unset"},
+		{name: "manage", policy: authentikv1alpha1.ManagementPolicyManage},
+		{name: "observe", policy: authentikv1alpha1.ManagementPolicyObserve},
+		{name: "unknown", policy: "ReadOnly", wantErr: "Unsupported value"},
+	}
+
+	for _, tc := range tests {
+		t.Run("application-"+tc.name, func(t *testing.T) {
+			app := &authentikv1alpha1.Application{
+				ObjectMeta: metav1.ObjectMeta{Name: tc.name, Namespace: ns},
+				Spec: authentikv1alpha1.ApplicationSpec{
+					ConnectionRef: authentikv1alpha1.ConnectionReference{Name: "primary"},
+					Slug:          tc.name,
+					Access:        &authentikv1alpha1.ApplicationAccess{Public: ptr(true)},
+					Management:    tc.policy,
+				},
+			}
+			assertAdmission(t, c.Create(ctx, app), tc.wantErr)
+		})
+		t.Run("proxyprovider-"+tc.name, func(t *testing.T) {
+			p := &authentikv1alpha1.ProxyProvider{
+				ObjectMeta: metav1.ObjectMeta{Name: tc.name, Namespace: ns},
+				Spec: authentikv1alpha1.ProxyProviderSpec{
+					ProviderCommonSpec: authentikv1alpha1.ProviderCommonSpec{
+						ConnectionRef:     authentikv1alpha1.ConnectionReference{Name: "primary"},
+						AuthorizationFlow: authentikv1alpha1.FlowReference{Name: "example-authz"},
+						InvalidationFlow:  authentikv1alpha1.FlowReference{Name: "example-invalidation"},
+						Management:        tc.policy,
+					},
+					ExternalHost: "https://app.example.com",
+					Mode:         authentikv1alpha1.ProxyModeForwardSingle,
+				},
+			}
+			assertAdmission(t, c.Create(ctx, p), tc.wantErr)
+		})
+	}
+}

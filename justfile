@@ -194,6 +194,12 @@ test-integration:
     AUTHENTIK_TOKEN="${AUTHENTIK_TOKEN:-authentik-operator-e2e-bootstrap-token}" \
         go test ./internal/authentik/ -run TestIntegration -v
 
+# Write the resources describing an authentik instance, in Observe. Reads
+# AUTHENTIK_URL and AUTHENTIK_TOKEN. See docs/guides/importing.md.
+[group('authentik')]
+export *args:
+    go run ./cmd/export {{args}}
+
 # Run the E2E suite against a running local authentik.
 [group('authentik')]
 test-e2e:

@@ -110,6 +110,14 @@
           ],
           "type": "object"
         },
+        "managementPolicy": {
+          "description": "ManagementPolicy says whether the operator writes to authentik. Manage,\nthe default when unset, creates and updates the object to match this\nspec. Observe never writes: the object must already exist, it is only\nrecorded, differences from this spec are reported in the DriftDetected\ncondition, and deleting this resource always leaves it in place.\nSwitching from Observe to Manage applies the spec.",
+          "enum": [
+            "Manage",
+            "Observe"
+          ],
+          "type": "string"
+        },
         "negate": {
           "description": "Negate inverts the binding's result. Left unset, authentik's value is\nkept; new bindings are not negated.",
           "type": "boolean"

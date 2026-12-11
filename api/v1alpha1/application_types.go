@@ -205,6 +205,15 @@ type ApplicationSpec struct {
 	// +optional
 	Adoption AdoptionPolicy `json:"adoptionPolicy,omitempty"`
 
+	// ManagementPolicy says whether the operator writes to authentik. Manage,
+	// the default when unset, creates and updates the object to match this
+	// spec. Observe never writes: the object must already exist, it is only
+	// recorded, differences from this spec are reported in the DriftDetected
+	// condition, and deleting this resource always leaves it in place.
+	// Switching from Observe to Manage applies the spec.
+	// +optional
+	Management ManagementPolicy `json:"managementPolicy,omitempty"`
+
 	// Access decides whether the application may be used by everyone when no
 	// binding restricts it. Left unset, it is restricted: the application is
 	// not Ready until authentik holds an enabled binding for it, and a new
@@ -281,11 +290,19 @@ func (a *Application) ConnectionRef() ConnectionReference { return a.Spec.Connec
 
 // DeletionPolicy implements controller.ManagedObject.
 func (a *Application) DeletionPolicy() DeletionPolicy {
-	return EffectiveDeletionPolicy(a.Spec.Deletion, a.ManagedStatus())
+	return EffectiveDeletionPolicy(a.Spec.Deletion, a.Spec.Management, a.ManagedStatus())
 }
 
 // AdoptionPolicy implements controller.ManagedObject.
 func (a *Application) AdoptionPolicy() AdoptionPolicy { return a.Spec.Adoption }
+
+// ManagementPolicy implements the managed-object contract. Unset means Manage.
+func (a *Application) ManagementPolicy() ManagementPolicy {
+	if a.Spec.Management == "" {
+		return ManagementPolicyManage
+	}
+	return a.Spec.Management
+}
 
 // ManagedStatus implements controller.ManagedObject.
 func (a *Application) ManagedStatus() *ManagedResourceStatus {

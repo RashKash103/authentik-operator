@@ -68,6 +68,15 @@ type ProviderCommonSpec struct {
 	// +optional
 	Adoption AdoptionPolicy `json:"adoptionPolicy,omitempty"`
 
+	// ManagementPolicy says whether the operator writes to authentik. Manage,
+	// the default when unset, creates and updates the object to match this
+	// spec. Observe never writes: the object must already exist, it is only
+	// recorded, differences from this spec are reported in the DriftDetected
+	// condition, and deleting this resource always leaves it in place.
+	// Switching from Observe to Manage applies the spec.
+	// +optional
+	Management ManagementPolicy `json:"managementPolicy,omitempty"`
+
 	// DeletionPolicy controls what happens to the authentik provider when this
 	// resource is deleted.
 	//

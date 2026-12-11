@@ -91,6 +91,14 @@
           "description": "Local makes authentik use the cluster it is itself running in, through\nits own service account, instead of a kubeconfig.",
           "type": "boolean"
         },
+        "managementPolicy": {
+          "description": "ManagementPolicy says whether the operator writes to authentik. Manage,\nthe default when unset, creates and updates the object to match this\nspec. Observe never writes: the object must already exist, it is only\nrecorded, differences from this spec are reported in the DriftDetected\ncondition, and deleting this resource always leaves it in place.\nSwitching from Observe to Manage applies the spec.",
+          "enum": [
+            "Manage",
+            "Observe"
+          ],
+          "type": "string"
+        },
         "name": {
           "description": "Name is the service connection's name in authentik. Defaults to the\nresource name.",
           "type": "string"

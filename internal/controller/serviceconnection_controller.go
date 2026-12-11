@@ -95,7 +95,7 @@ func (r *KubernetesServiceConnectionReconciler) Reconcile(ctx context.Context, r
 	recordServiceConnectionIdentity(&conn.Status.ServiceConnectionStatus, outcome, adapter.DesiredName(), akClient.BaseURL())
 	conn.Status.EffectiveDeletionPolicy = conn.DeletionPolicy()
 
-	MarkReady(&conn.Status.Conditions, conn.Generation)
+	result := MarkOutcome(&conn.Status.Conditions, &conn, outcome)
 	if err := r.Status().Update(ctx, &conn); err != nil {
 		return ctrl.Result{}, client.IgnoreNotFound(err)
 	}
@@ -103,7 +103,7 @@ func (r *KubernetesServiceConnectionReconciler) Reconcile(ctx context.Context, r
 	logger.V(1).Info("reconciled kubernetes service connection",
 		"serviceConnection", conn.ServiceConnectionName(), "remoteID", outcome.RemoteID,
 		"created", outcome.Created, "adopted", outcome.Adopted, "updated", outcome.Updated)
-	return ctrl.Result{}, nil
+	return result, nil
 }
 
 // reconcileDelete tears down the authentik connection and releases the
@@ -246,7 +246,7 @@ func (r *DockerServiceConnectionReconciler) Reconcile(ctx context.Context, req c
 	recordServiceConnectionIdentity(&conn.Status.ServiceConnectionStatus, outcome, adapter.DesiredName(), akClient.BaseURL())
 	conn.Status.EffectiveDeletionPolicy = conn.DeletionPolicy()
 
-	MarkReady(&conn.Status.Conditions, conn.Generation)
+	result := MarkOutcome(&conn.Status.Conditions, &conn, outcome)
 	if err := r.Status().Update(ctx, &conn); err != nil {
 		return ctrl.Result{}, client.IgnoreNotFound(err)
 	}
@@ -254,7 +254,7 @@ func (r *DockerServiceConnectionReconciler) Reconcile(ctx context.Context, req c
 	logger.V(1).Info("reconciled docker service connection",
 		"serviceConnection", conn.ServiceConnectionName(), "remoteID", outcome.RemoteID,
 		"created", outcome.Created, "adopted", outcome.Adopted, "updated", outcome.Updated)
-	return ctrl.Result{}, nil
+	return result, nil
 }
 
 // reconcileDelete tears down the authentik connection and releases the
