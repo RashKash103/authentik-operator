@@ -31,6 +31,11 @@ limitations under the License.
 //	export AUTHENTIK_URL=http://localhost:9000
 //	export AUTHENTIK_TOKEN=authentik-operator-e2e-bootstrap-token
 //	just test-e2e
+//
+// To run the operator with the least-privilege role from the API token guide
+// instead of the administrator token, also set:
+//
+//	export AUTHENTIK_OPERATOR_TOKEN=$(test/authentik/operator-role.sh)
 package e2e
 
 import (
@@ -53,6 +58,11 @@ const (
 	envKubeContext    = "E2E_KUBECONTEXT"
 	envAuthentikURL   = "AUTHENTIK_URL"
 	envAuthentikToken = "AUTHENTIK_TOKEN" //nolint:gosec // the name of a variable, not a credential
+	// envOperatorToken optionally names a separate, less privileged token for
+	// the operator itself. AUTHENTIK_TOKEN then only sets up fixtures - groups,
+	// users and objects created out of band - that the operator's own role is
+	// deliberately not allowed to create.
+	envOperatorToken = "AUTHENTIK_OPERATOR_TOKEN" //nolint:gosec // the name of a variable, not a credential
 )
 
 // readyTimeout is generous: the first reconcile may wait on the operator's
@@ -64,6 +74,9 @@ type Config struct {
 	KubeContext    string
 	AuthentikURL   string
 	AuthentikToken string
+	// OperatorToken is what the operator authenticates with: the token placed
+	// in every connection's Secret. It defaults to AuthentikToken.
+	OperatorToken string
 }
 
 // enabled reports whether the suite has been explicitly switched on.
@@ -86,6 +99,10 @@ func setup(t *testing.T) (Config, client.Client) {
 		KubeContext:    os.Getenv(envKubeContext),
 		AuthentikURL:   os.Getenv(envAuthentikURL),
 		AuthentikToken: os.Getenv(envAuthentikToken),
+		OperatorToken:  os.Getenv(envOperatorToken),
+	}
+	if cfg.OperatorToken == "" {
+		cfg.OperatorToken = cfg.AuthentikToken
 	}
 
 	var missing []string
@@ -138,7 +155,7 @@ func TestConnectionBecomesReady(t *testing.T) {
 
 	ns := utils.NewNamespace(t, ctx, c)
 	utils.CreateSecret(t, ctx, c, ns, "authentik-token", map[string]string{
-		"token": cfg.AuthentikToken,
+		"token": cfg.OperatorToken,
 	})
 
 	conn := &authentikv1alpha1.AuthentikConnection{
@@ -228,7 +245,7 @@ func TestConnectionRecoversFromMissingSecret(t *testing.T) {
 		authentikv1alpha1.ConditionReady, metav1.ConditionFalse, readyTimeout)
 
 	utils.CreateSecret(t, ctx, c, ns, "arrives-later", map[string]string{
-		"token": cfg.AuthentikToken,
+		"token": cfg.OperatorToken,
 	})
 
 	// The Secret watch should pick this up promptly rather than waiting out
