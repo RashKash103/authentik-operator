@@ -229,6 +229,31 @@ support it. Bump `version` and `appVersion` in
 the multi-arch image, pushes the chart as an OCI artifact and attaches the
 manifests.
 
+**Tag from `main`.** Push the release commit to `main` first, then tag it.
+Releases go straight to `main` as a fast-forward rather than through a PR. A tag
+on a side branch publishes a release from a commit `main` does not contain, and
+`ci.yaml` never runs on it. Two releases once went out that way and `main` had
+to be fast-forwarded to them afterwards.
+
+```sh
+git push origin <release-sha>:refs/heads/main     # fast-forward; never force
+git fetch origin && git merge-base --is-ancestor <release-sha> origin/main && echo on-main
+git tag -a vX.Y.Z <release-sha> && git push origin vX.Y.Z
+```
+
+**Run `just vulncheck` before tagging.** The release workflow gates on
+govulncheck, and advisories published since the last release fail it even when
+the bump itself is clean. A tag whose gate fails publishes nothing.
+
+**Confirm the release published.** Read the run's conclusion and the release
+itself, not a watcher's exit code. `gh run watch` once exited 0 on a run whose
+publish job was skipped.
+
+```sh
+gh run view <run-id> --json conclusion,jobs --jq '.conclusion, (.jobs[] | "\(.name): \(.conclusion)")'
+gh release view vX.Y.Z --json assets --jq '[.assets[].name]'
+```
+
 ## Checklist
 
 - [ ] New authentik image tag verified to exist
@@ -246,6 +271,9 @@ manifests.
 - [ ] E2E green against the new authentik, run **twice**
 - [ ] Test environment torn down, kubecontext restored
 - [ ] Chart version bumped for the new release
+- [ ] `just vulncheck` clean before tagging
+- [ ] Release commit on `main` before the tag was pushed
+- [ ] Release run concluded `success` and the GitHub release has its assets
 - [ ] One release cut per authentik series crossed, oldest first
 
 ## Failure modes seen before
