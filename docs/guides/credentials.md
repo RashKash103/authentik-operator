@@ -202,8 +202,10 @@ it.
 
 | Provider deleted with | authentik provider | Generated `Secret` |
 | --- | --- | --- |
-| `deletionPolicy: Delete` (default) | Deleted | Deleted |
+| `deletionPolicy: Delete` | Deleted | Deleted |
 | `deletionPolicy: Orphan` | Kept | Deleted |
+| unset, provider created by this resource | Deleted | Deleted |
+| unset, provider adopted | Kept | Deleted |
 
 !!! warning "`Orphan` keeps the provider but loses your copy of the secret"
 

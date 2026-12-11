@@ -169,10 +169,14 @@ spec:
                 - name
                 type: object
               deletionPolicy:
-                default: Delete
                 description: |-
                   DeletionPolicy controls what happens to the authentik provider when this
                   resource is deleted.
+
+                  Left unset, the effective policy depends on how the object was acquired:
+                  one this resource created is deleted, and one it adopted is left in
+                  place. status.effectiveDeletionPolicy shows which applies. Set it
+                  explicitly to choose either for any object.
                 enum:
                 - Delete
                 - Orphan
@@ -430,7 +434,8 @@ spec:
               adopted:
                 description: |-
                   Adopted records that this resource took over a pre-existing authentik
-                  object rather than creating it.
+                  object rather than creating it. Once set it stays set, even if the
+                  object is later deleted in authentik and recreated.
                 type: boolean
               authentikURL:
                 description: |-
@@ -513,6 +518,15 @@ spec:
               credentialsSecretName:
                 description: CredentialsSecretName is the Secret the credentials were
                   written to.
+                type: string
+              effectiveDeletionPolicy:
+                description: |-
+                  EffectiveDeletionPolicy is what will happen to the authentik object when
+                  this resource is deleted: spec.deletionPolicy when set, otherwise Orphan
+                  for an adopted object and Delete for one this resource created.
+                enum:
+                - Delete
+                - Orphan
                 type: string
               lastSyncedTime:
                 description: LastSyncedTime is when the resource last reconciled successfully.

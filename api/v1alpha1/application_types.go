@@ -185,7 +185,11 @@ type ApplicationSpec struct {
 
 	// DeletionPolicy controls what happens to the authentik application when
 	// this resource is deleted.
-	// +kubebuilder:default=Delete
+	//
+	// Left unset, the effective policy depends on how the object was acquired:
+	// one this resource created is deleted, and one it adopted is left in
+	// place. status.effectiveDeletionPolicy shows which applies. Set it
+	// explicitly to choose either for any object.
 	// +optional
 	Deletion DeletionPolicy `json:"deletionPolicy,omitempty"`
 }
@@ -241,7 +245,9 @@ type ApplicationList struct {
 func (a *Application) ConnectionRef() ConnectionReference { return a.Spec.ConnectionRef }
 
 // DeletionPolicy implements controller.ManagedObject.
-func (a *Application) DeletionPolicy() DeletionPolicy { return a.Spec.Deletion }
+func (a *Application) DeletionPolicy() DeletionPolicy {
+	return EffectiveDeletionPolicy(a.Spec.Deletion, a.ManagedStatus())
+}
 
 // AdoptionPolicy implements controller.ManagedObject.
 func (a *Application) AdoptionPolicy() AdoptionPolicy { return a.Spec.Adoption }
