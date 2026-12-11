@@ -16,11 +16,11 @@ import (
 const (
 	// MinimumVersion is the oldest authentik series this operator reconciles
 	// against. Anything older is reported unsupported.
-	MinimumVersion = "2026.8"
+	MinimumVersion = "2026.11"
 
 	// MaximumVersion is the newest authentik series this operator has been
 	// tested against. Newer versions still reconcile, with a warning.
-	MaximumVersion = "2026.8"
+	MaximumVersion = "2026.11"
 )
 
 // SupportLevel describes how a running authentik version relates to the

@@ -15,6 +15,12 @@ updates:
       - go
     commit-message:
       prefix: "deps"
+    ignore:
+      # The generated authentik client is decoded against one authentik series
+      # and moves with supported-versions.yaml, via the bump-authentik-version
+      # skill. A Dependabot bump would retarget the operator, or roll it back to
+      # an older series, without the version gate, docs or tested image moving.
+      - dependency-name: "goauthentik.io/api/v3"
     groups:
       # k8s.io/* and sigs.k8s.io/* must move together or the build breaks.
       kubernetes:

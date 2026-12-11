@@ -15,7 +15,7 @@ kind: Kustomization
 namespace: my-apps
 
 components:
-  - github.com/RashKash103/authentik-operator/examples/property-mappings/oidc?ref=v0.3.1
+  - github.com/RashKash103/authentik-operator/examples/property-mappings/oidc?ref=v0.4.0
 ```
 
 Providers then reference them by resource name:

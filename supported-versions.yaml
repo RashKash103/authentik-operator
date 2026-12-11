@@ -13,14 +13,14 @@
 # without cutting a release would claim support that no published artifact
 # provides.
 #
-# ONLY 2026.8 IS SUPPORTED, and that is a property of the generated client
+# ONLY 2026.11 IS SUPPORTED, and that is a property of the generated client
 # rather than a choice.
 #
 # goauthentik.io/api/v3 is generated from one authentik release's OpenAPI
 # schema, and its models enforce that release's required properties when
-# decoding. The pinned v3.2026080.2 client marks Application.pbm_uuid and
-# SAMLProvider.url_issuer as required; neither exists in 2026.5 or 2026.2, so
-# every list call against those versions fails with:
+# decoding. When this was first found, the v3.2026080.2 client marked
+# Application.pbm_uuid and SAMLProvider.url_issuer as required; neither exists
+# in 2026.5 or 2026.2, so every list call against those versions failed with:
 #
 #   no value given for required property pbm_uuid
 #
@@ -34,14 +34,14 @@
 #
 # Changing this file without running `just sync-versions` will fail CI.
 supported:
-  - series: "2026.8"
-    image: "ghcr.io/goauthentik/server:2026.8.3"
+  - series: "2026.11"
+    image: "ghcr.io/goauthentik/server:2026.11.0"
 
 # Inclusive lower bound enforced by the runtime version gate.
-minimum: "2026.8"
+minimum: "2026.11"
 
 # Versions above this still reconcile, but the operator logs a warning.
-maximum: "2026.8"
+maximum: "2026.11"
 
 # Which operator release pairs with which authentik, oldest first.
 #
@@ -62,6 +62,10 @@ releases:
     authentik: "2026.8"
     notes: "References became objects; `signingKey` became `signingKeyPair`."
   - operator: "0.3.x"
-    tag: "v0.3.1"
+    tag: "v0.3.2"
     authentik: "2026.8"
     notes: "Providers declare their outposts; `Outpost.providerRefs` removed."
+  - operator: "0.4.x"
+    tag: "v0.4.0"
+    authentik: "2026.11"
+    notes: "Targets authentik 2026.11; no CRD changes."
