@@ -85,7 +85,7 @@ func (r *ProxyProviderReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 
 	r.recordIdentity(&provider, outcome, adapter)
 
-	MarkReady(&provider.Status.Conditions, provider.Generation)
+	result := MarkOutcome(&provider.Status.Conditions, &provider, outcome)
 	if err := r.Status().Update(ctx, &provider); err != nil {
 		return ctrl.Result{}, client.IgnoreNotFound(err)
 	}
@@ -93,7 +93,7 @@ func (r *ProxyProviderReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 	logger.V(1).Info("reconciled proxy provider",
 		"provider", provider.ProviderName(), "remoteID", outcome.RemoteID,
 		"created", outcome.Created, "adopted", outcome.Adopted, "updated", outcome.Updated)
-	return ctrl.Result{}, nil
+	return result, nil
 }
 
 // reconcileDelete tears down the authentik provider and releases the finalizer.

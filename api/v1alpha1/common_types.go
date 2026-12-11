@@ -93,7 +93,13 @@ const (
 // created is deleted with its resource, and an object it adopted is left in
 // place: an adopted object existed before the resource did, and removing a
 // manifest should not remove something the manifest never created.
-func EffectiveDeletionPolicy(declared DeletionPolicy, status *ManagedResourceStatus) DeletionPolicy {
+func EffectiveDeletionPolicy(
+	declared DeletionPolicy, management ManagementPolicy, status *ManagedResourceStatus,
+) DeletionPolicy {
+	// An observed object was never this resource's to delete.
+	if management == ManagementPolicyObserve {
+		return DeletionPolicyOrphan
+	}
 	if declared != "" {
 		return declared
 	}
@@ -102,6 +108,20 @@ func EffectiveDeletionPolicy(declared DeletionPolicy, status *ManagedResourceSta
 	}
 	return DeletionPolicyDelete
 }
+
+// ManagementPolicy says whether the operator writes to authentik.
+// +kubebuilder:validation:Enum=Manage;Observe
+type ManagementPolicy string
+
+const (
+	// ManagementPolicyManage creates, updates and deletes the authentik object
+	// to match the spec.
+	ManagementPolicyManage ManagementPolicy = "Manage"
+	// ManagementPolicyObserve never writes to authentik. The object is found
+	// and recorded, and any difference from the spec is reported in the
+	// DriftDetected condition instead of being corrected.
+	ManagementPolicyObserve ManagementPolicy = "Observe"
+)
 
 // AdoptionPolicy controls what happens when an authentik object with the same
 // name or slug already exists.
@@ -126,6 +146,11 @@ const (
 	ConditionReady = "Ready"
 	// ConditionSynced is true when the last reconcile reached the authentik API.
 	ConditionSynced = "Synced"
+
+	// ConditionDriftDetected is set on a resource with managementPolicy
+	// Observe. True means authentik differs from the spec, and the message
+	// lists each differing field with both values.
+	ConditionDriftDetected = "DriftDetected"
 )
 
 // Condition reasons. Controllers draw from this fixed set rather than inventing
@@ -160,6 +185,16 @@ const (
 	// ReasonAccessUnrestricted means a restricted application has no enabled
 	// binding but already has a provider, so every user can use it.
 	ReasonAccessUnrestricted = "AccessUnrestricted"
+
+	// ReasonDrifted means an observed object differs from the spec.
+	ReasonDrifted = "Drifted"
+
+	// ReasonInSync means an observed object matches the spec.
+	ReasonInSync = "InSync"
+
+	// ReasonObservedObjectMissing means an observed resource found nothing in
+	// authentik to observe. Observe never creates.
+	ReasonObservedObjectMissing = "ObservedObjectMissing"
 )
 
 // ManagedResourceStatus is embedded in every authentik-backed resource status.

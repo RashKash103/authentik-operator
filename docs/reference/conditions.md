@@ -69,6 +69,23 @@ kubectl -n my-apps wait --for=condition=Ready authentikconnection/default --time
     Conflating them would hide which of the two actually failed, which is why
     `MarkNotReady` leaves `Synced` alone.
 
+### `DriftDetected`
+
+**Only on a resource with `managementPolicy: Observe`.** It says whether
+authentik matches the spec. Under `Manage` there is no drift to report,
+because the operator corrects it, so the condition is removed.
+
+| Status | Meaning |
+| --- | --- |
+| `True`, reason `Drifted` | authentik differs from the spec. The message lists each field, using authentik's field names, with the spec's value and authentik's. `Ready` is `False` with the same list. |
+| `False`, reason `InSync` | authentik matches the spec. Switching to `Manage` would change nothing. |
+| Absent | The resource is managed, or has not been compared yet. |
+
+Only fields the spec sets are compared. A field the spec leaves out is not
+the spec's to disagree with. Secret values are never shown: they appear as
+`(redacted)`. An observed resource is compared again every five minutes, and
+on every change to it.
+
 ## Reasons
 
 Every reason below, what causes it, and what to do.
@@ -380,6 +397,25 @@ provider, because that would be an outage.
 **Fix:** bind a group, user or policy to it, or set `spec.access.public: true`
 if being open is intended.
 
+### `Drifted`
+
+**authentik differs from an observed resource's spec.** Nothing is wrong with
+the operator. The message lists the differences, and nothing is written while
+`managementPolicy` is `Observe`.
+
+**Fix:** decide which side is right. Either change the spec to match authentik,
+or switch the resource to `Manage`, which makes authentik match the spec. See
+[Importing an existing installation](../guides/importing.md).
+
+### `ObservedObjectMissing`
+
+**An observed resource found nothing in authentik.** `Observe` never creates,
+so the resource waits. The operator keeps looking, and picks the object up if
+it appears.
+
+**Fix:** check the name or slug in the spec against authentik. If the object
+should be created, switch the resource to `Manage`.
+
 ## Summary
 
 | Reason | Types affected | Error? | Self-heals? | First thing to check |
@@ -395,6 +431,9 @@ if being open is intended.
 | `Deleting` | `Ready` | No | Yes | Only matters if stuck |
 | `AccessPending` | `Ready` | No | Yes, once bound | Whether a `PolicyBinding` targets the application |
 | `AccessUnrestricted` | `Ready` | Yes | Yes, once bound | Who should be able to use the application |
+| `Drifted` | `Ready`, `DriftDetected` | No | — | The field list in the message |
+| `InSync` | `DriftDetected` | No | — | — |
+| `ObservedObjectMissing` | `Ready` | Sometimes | Yes, once it exists | The name or slug in the spec |
 
 ## See also
 

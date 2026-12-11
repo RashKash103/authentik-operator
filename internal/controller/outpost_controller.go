@@ -124,7 +124,7 @@ func (r *OutpostReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		return r.fail(ctx, &outpost, err)
 	}
 
-	MarkReady(&outpost.Status.Conditions, outpost.Generation)
+	result := MarkOutcome(&outpost.Status.Conditions, &outpost, outcome)
 	if err := r.Status().Update(ctx, &outpost); err != nil {
 		return ctrl.Result{}, client.IgnoreNotFound(err)
 	}
@@ -134,7 +134,7 @@ func (r *OutpostReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 		"providers", len(adapter.attachedProviderIDs()),
 		"managed", len(desiredIDs),
 		"created", outcome.Created, "adopted", outcome.Adopted, "updated", outcome.Updated)
-	return ctrl.Result{}, nil
+	return result, nil
 }
 
 // reconcileDelete tears down the authentik outpost and releases the finalizer.

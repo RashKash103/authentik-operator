@@ -34,9 +34,10 @@ import (
 type fakeManaged struct {
 	authentikv1alpha1.AuthentikConnection // supplies client.Object
 
-	deletion authentikv1alpha1.DeletionPolicy
-	adoption authentikv1alpha1.AdoptionPolicy
-	managed  authentikv1alpha1.ManagedResourceStatus
+	deletion   authentikv1alpha1.DeletionPolicy
+	adoption   authentikv1alpha1.AdoptionPolicy
+	management authentikv1alpha1.ManagementPolicy
+	managed    authentikv1alpha1.ManagedResourceStatus
 }
 
 func (f *fakeManaged) ConnectionRef() authentikv1alpha1.ConnectionReference {
@@ -44,6 +45,12 @@ func (f *fakeManaged) ConnectionRef() authentikv1alpha1.ConnectionReference {
 }
 func (f *fakeManaged) DeletionPolicy() authentikv1alpha1.DeletionPolicy { return f.deletion }
 func (f *fakeManaged) AdoptionPolicy() authentikv1alpha1.AdoptionPolicy { return f.adoption }
+func (f *fakeManaged) ManagementPolicy() authentikv1alpha1.ManagementPolicy {
+	if f.management == "" {
+		return authentikv1alpha1.ManagementPolicyManage
+	}
+	return f.management
+}
 func (f *fakeManaged) ManagedStatus() *authentikv1alpha1.ManagedResourceStatus {
 	return &f.managed
 }

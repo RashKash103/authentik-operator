@@ -93,6 +93,9 @@ func (r *OAuth2ProviderReconciler) Reconcile(ctx context.Context, req ctrl.Reque
 
 	rotating := rotationRequested(&provider)
 	if rotating {
+		if provider.ManagementPolicy() == authentikv1alpha1.ManagementPolicyObserve {
+			return r.fail(ctx, &provider, errRotationWhileObserving)
+		}
 		if provider.Spec.ClientSecretRef != nil {
 			// The secret is caller-supplied, so rotating it here would
 			// immediately be overwritten by the referenced Secret. Rotate that
@@ -129,7 +132,7 @@ func (r *OAuth2ProviderReconciler) Reconcile(ctx context.Context, req ctrl.Reque
 		r.recordRotation(&provider)
 	}
 
-	MarkReady(&provider.Status.Conditions, provider.Generation)
+	result := MarkOutcome(&provider.Status.Conditions, &provider, outcome)
 	if err := r.Status().Update(ctx, &provider); err != nil {
 		return ctrl.Result{}, client.IgnoreNotFound(err)
 	}
@@ -137,7 +140,7 @@ func (r *OAuth2ProviderReconciler) Reconcile(ctx context.Context, req ctrl.Reque
 	logger.V(1).Info("reconciled oauth2 provider",
 		"provider", provider.ProviderName(), "remoteID", outcome.RemoteID,
 		"created", outcome.Created, "adopted", outcome.Adopted, "updated", outcome.Updated)
-	return ctrl.Result{}, nil
+	return result, nil
 }
 
 // reconcileDelete tears down the authentik provider and releases the finalizer.
@@ -342,6 +345,13 @@ func keyOrDefault(value, fallback string) string {
 var errRotationWithFixedSecret = errors.New(
 	"cannot rotate a client secret supplied through spec.clientSecretRef; " +
 		"rotate the referenced Secret instead, or remove clientSecretRef to let authentik generate one")
+
+// errRotationWhileObserving refuses a rotation that would have to write to
+// authentik, which Observe never does. It is a validation error so that it
+// waits for the spec or the annotation to change rather than retrying.
+var errRotationWhileObserving = fmt.Errorf(
+	"%w: cannot rotate the client secret while managementPolicy is Observe; "+
+		"set managementPolicy to Manage first", authentik.ErrValidation)
 
 // rotationRequested reports whether the rotation annotation carries a value
 // that has not been acted on yet.

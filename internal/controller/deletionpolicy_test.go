@@ -55,7 +55,12 @@ func managedKinds(declared authentikv1alpha1.DeletionPolicy, adopted bool) map[s
 	docker.Spec.Deletion = declared
 	docker.Status.Adopted = adopted
 
+	binding := &authentikv1alpha1.PolicyBinding{}
+	binding.Spec.Deletion = declared
+	binding.Status.Adopted = adopted
+
 	return map[string]ManagedObject{
+		"PolicyBinding":               binding,
 		"Application":                 app,
 		"OAuth2Provider":              oauth2,
 		"SAMLProvider":                saml,

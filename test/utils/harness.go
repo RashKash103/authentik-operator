@@ -335,3 +335,9 @@ func ForceReconcile(
 	}
 	t.Fatalf("timed out after %s waiting for %s to reconcile again", timeout, key)
 }
+
+// ConditionsOf returns the status conditions of any of the operator's
+// resource types.
+func ConditionsOf(obj client.Object) ([]metav1.Condition, error) {
+	return conditionsOf(obj)
+}

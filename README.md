@@ -412,6 +412,7 @@ a `kind` so a namespaced resource can choose either variant.
 | ---------------- | --------------- | --------------------------------------------------------------------------------------- |
 | `connectionRef`  | all but connections | Selects the target authentik. `kind` is `AuthentikConnection` or `ClusterAuthentikConnection`. |
 | `adoptionPolicy` | all but connections | `FailOnConflict` (default) or `AdoptExisting`. See [ADR 0002](docs/decisions/0002-adoption-policy.md). |
+| `managementPolicy` | all but connections | `Manage` (default) or `Observe`, which never writes to authentik and reports drift instead. See [Importing an existing installation](https://rashkash103.github.io/authentik-operator/guides/importing/). |
 
 ## Documentation
 

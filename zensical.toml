@@ -22,6 +22,7 @@ nav = [
     "guides/connections.md",
     "guides/references.md",
     "guides/ownership.md",
+    "guides/importing.md",
     "guides/providers.md",
     "guides/applications.md",
     "guides/access.md",
@@ -46,6 +47,7 @@ nav = [
     "decisions/0002-adoption-policy.md",
     "decisions/0003-ownership-without-markers.md",
     "decisions/0004-fail-closed-application-access.md",
+    "decisions/0005-observe-before-manage.md",
   ] },
   { "Contributing" = "contributing.md" },
 ]
