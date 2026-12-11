@@ -125,9 +125,10 @@ func (a *applicationAdapter) Create(ctx context.Context) (string, error) {
 func (a *applicationAdapter) Update(ctx context.Context, id string) (bool, error) {
 	const op = "update application"
 
-	// A full update rather than a partial one: the request is built from the
-	// complete spec every time, so sending it whole is what makes a field
-	// removed from the spec actually get cleared in authentik.
+	// A full update, but not a destructive one: authentik keeps the current
+	// value of any field the request omits, and buildRequest omits every field
+	// the spec leaves unset. A field removed from the spec is therefore left as
+	// it is in authentik, not cleared. The preservation E2E tests hold this.
 	updated, resp, err := a.client.API().CoreAPI.CoreApplicationsUpdate(ctx, id).
 		ApplicationRequest(a.buildRequest()).Execute()
 	if err != nil {
@@ -155,22 +156,25 @@ func (a *applicationAdapter) buildRequest() api.ApplicationRequest {
 	spec := a.app.Spec
 	req := *api.NewApplicationRequest(a.app.ApplicationName(), spec.Slug)
 
-	if a.providerID != nil {
+	// A reference the spec leaves out is carried over from what authentik
+	// holds, never cleared. Clearing it would detach the provider of an
+	// application adopted with a minimal manifest, and the application would
+	// stop authenticating anyone. Omitting it from the full update would keep
+	// it too, but sending the observed value states the intent rather than
+	// relying on how authentik treats an absent field.
+	switch {
+	case a.providerID != nil:
 		req.SetProvider(*a.providerID)
-	} else {
-		// Explicitly null rather than omitted, so that removing providerRef
-		// from the spec detaches the provider instead of leaving the previous
-		// one attached forever.
-		req.SetProviderNil()
+	case a.observed != nil && a.observed.Provider.IsSet():
+		req.Provider = a.observed.Provider
 	}
 
-	// Always sent, empty included, so that removing a back-channel reference
-	// from the spec detaches it.
-	backchannel := a.backchannelProviderIDs
-	if backchannel == nil {
-		backchannel = []int32{}
+	switch {
+	case len(a.app.Spec.BackchannelProviderRefs) > 0:
+		req.SetBackchannelProviders(a.backchannelProviderIDs)
+	case a.observed != nil:
+		req.SetBackchannelProviders(a.observed.BackchannelProviders)
 	}
-	req.SetBackchannelProviders(backchannel)
 
 	setIfNotEmpty(spec.MetaLaunchURL, req.SetMetaLaunchUrl)
 	setIfNotEmpty(spec.MetaIcon, req.SetMetaIcon)

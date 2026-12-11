@@ -276,9 +276,25 @@ func (a *outpostAdapter) buildRequest() (*api.OutpostRequest, error) {
 		return a.buildMembershipRequest(providers)
 	}
 
-	config, err := outpostConfig(a.outpost.Spec.Config)
+	declared, err := outpostConfig(a.outpost.Spec.Config)
 	if err != nil {
 		return nil, err
+	}
+
+	// authentik replaces the whole config on every update, so sending only
+	// the declared keys would erase every other one - authentik_host, log
+	// levels, labels - from an adopted outpost. Declared keys are laid over
+	// what authentik holds instead, and keys the spec does not mention are
+	// left as they are.
+	config := declared
+	if a.observed != nil {
+		config = make(map[string]any, len(a.observed.Config)+len(declared))
+		for key, value := range a.observed.Config {
+			config[key] = value
+		}
+		for key, value := range declared {
+			config[key] = value
+		}
 	}
 
 	req := api.NewOutpostRequest(
@@ -288,13 +304,24 @@ func (a *outpostAdapter) buildRequest() (*api.OutpostRequest, error) {
 		config,
 	)
 
-	// The service connection is set or explicitly cleared on every request, so
-	// removing serviceConnectionRef from the spec actually detaches it instead
-	// of leaving authentik managing a deployment nobody asked for any more.
-	if a.serviceConnection != "" {
+	// A service connection the spec does not name is carried over from
+	// authentik, never cleared: clearing it would stop authentik deploying an
+	// adopted outpost it was managing.
+	switch {
+	case a.serviceConnection != "":
 		req.SetServiceConnection(a.serviceConnection)
-	} else {
+	case a.observed != nil && a.observed.GetServiceConnection() != "":
+		req.SetServiceConnection(a.observed.GetServiceConnection())
+	default:
 		req.SetServiceConnectionNil()
+	}
+
+	// managed marks authentik's own built-in outposts. A full update without
+	// it clears the marker, so it is carried over as observed.
+	if a.observed != nil {
+		if managed := a.observed.GetManaged(); managed != "" {
+			req.SetManaged(managed)
+		}
 	}
 
 	return req, nil
