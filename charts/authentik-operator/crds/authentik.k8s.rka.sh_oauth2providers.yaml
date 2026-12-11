@@ -142,10 +142,11 @@ spec:
                 - name
                 type: object
               clientType:
-                default: confidential
                 description: |-
                   ClientType is confidential for clients that can keep a secret, public
-                  for those that cannot (SPAs, native apps).
+                  for those that cannot (SPAs, native apps). Left unset, the provider keeps
+                  the type it has in authentik; authentik creates new providers as
+                  confidential.
                 enum:
                 - confidential
                 - public

@@ -241,6 +241,20 @@ func (a *oauth2Adapter) buildRequest(ctx context.Context) (*api.OAuth2ProviderRe
 }
 
 func (a *oauth2Adapter) redirectURIs() []api.RedirectURIRequest {
+	// authentik requires the list on every update and replaces it whole, so a
+	// spec that declares none would erase an adopted provider's redirect URIs
+	// and break login for every client using it. With none declared, the
+	// list authentik holds is sent back unchanged.
+	if len(a.provider.Spec.RedirectURIs) == 0 && a.observed != nil {
+		kept := make([]api.RedirectURIRequest, 0, len(a.observed.RedirectUris))
+		for _, u := range a.observed.RedirectUris {
+			kept = append(kept, api.RedirectURIRequest{
+				MatchingMode: u.MatchingMode, Url: u.Url, RedirectUriType: u.RedirectUriType,
+			})
+		}
+		return kept
+	}
+
 	uris := make([]api.RedirectURIRequest, 0, len(a.provider.Spec.RedirectURIs))
 	for _, u := range a.provider.Spec.RedirectURIs {
 		mode := u.MatchingMode

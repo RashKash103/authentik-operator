@@ -157,7 +157,17 @@ func (a *kubernetesServiceConnectionAdapter) buildRequest() *api.KubernetesServi
 	spec := a.conn.Spec
 
 	req := api.NewKubernetesServiceConnectionRequest(a.DesiredName())
-	req.SetLocal(spec.Local != nil && *spec.Local)
+	// Left unset in the spec, local is carried over from authentik, so
+	// adopting a local connection with a minimal manifest does not turn it
+	// into a remote one.
+	switch {
+	case spec.Local != nil:
+		req.SetLocal(*spec.Local)
+	case a.observed != nil:
+		req.SetLocal(a.observed.GetLocal())
+	default:
+		req.SetLocal(false)
+	}
 	if spec.VerifySSL != nil {
 		req.SetVerifySsl(*spec.VerifySSL)
 	}
@@ -306,8 +316,20 @@ func (a *dockerServiceConnectionAdapter) Delete(ctx context.Context, id string) 
 func (a *dockerServiceConnectionAdapter) buildRequest(ctx context.Context) (*api.DockerServiceConnectionRequest, error) {
 	spec := a.conn.Spec
 
-	local := spec.Local != nil && *spec.Local
+	// Fields the spec leaves unset are carried over from authentik, so that
+	// adopting a connection with a minimal manifest changes nothing the
+	// manifest does not mention.
+	var local bool
+	switch {
+	case spec.Local != nil:
+		local = *spec.Local
+	case a.observed != nil:
+		local = a.observed.GetLocal()
+	}
 	url := spec.URL
+	if url == "" && a.observed != nil {
+		url = a.observed.Url
+	}
 	if local && url == "" {
 		url = defaultLocalDockerURL
 	}
@@ -315,16 +337,16 @@ func (a *dockerServiceConnectionAdapter) buildRequest(ctx context.Context) (*api
 	req := api.NewDockerServiceConnectionRequest(a.DesiredName(), url)
 	req.SetLocal(local)
 
-	// Both certificate references are sent on every request, explicitly
-	// cleared when unset, so removing one from the spec actually detaches it
-	// rather than silently leaving the old certificate in place.
 	verification, err := resolveKeyPairRef(ctx, a.kube, a.scope(), "spec.tlsVerification", spec.TLSVerification)
 	if err != nil {
 		return nil, err
 	}
-	if verification != "" {
+	switch {
+	case verification != "":
 		req.SetTlsVerification(verification)
-	} else {
+	case a.observed != nil && a.observed.GetTlsVerification() != "":
+		req.SetTlsVerification(a.observed.GetTlsVerification())
+	default:
 		req.SetTlsVerificationNil()
 	}
 
@@ -332,9 +354,12 @@ func (a *dockerServiceConnectionAdapter) buildRequest(ctx context.Context) (*api
 	if err != nil {
 		return nil, err
 	}
-	if authentication != "" {
+	switch {
+	case authentication != "":
 		req.SetTlsAuthentication(authentication)
-	} else {
+	case a.observed != nil && a.observed.GetTlsAuthentication() != "":
+		req.SetTlsAuthentication(a.observed.GetTlsAuthentication())
+	default:
 		req.SetTlsAuthenticationNil()
 	}
 

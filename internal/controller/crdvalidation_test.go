@@ -250,9 +250,42 @@ func TestOAuth2ProviderDefaults(t *testing.T) {
 	if got := obj.Spec.Deletion; got != "" {
 		t.Errorf("deletionPolicy defaulted to %q, want it left unset", got)
 	}
-	if got := obj.Spec.ClientType; got != "confidential" {
-		t.Errorf("clientType defaulted to %q, want confidential", got)
+	// clientType must stay unset: a default would be sent on every update and
+	// turn an adopted public client confidential.
+	if got := obj.Spec.ClientType; got != "" {
+		t.Errorf("clientType defaulted to %q, want it left unset", got)
 	}
+}
+
+// TestApplicationDefaults confirms policyEngineMode is not defaulted. A default
+// would be sent on every update and switch an adopted application from all to
+// any, changing which of its policies grant access.
+func TestApplicationDefaults(t *testing.T) {
+	c := envtestClient(t)
+	ctx := context.Background()
+	ns := newTestNamespace(t, ctx, c, "schema-app-defaults")
+
+	app := &authentikv1alpha1.Application{
+		ObjectMeta: metav1.ObjectMeta{Name: "defaults", Namespace: ns},
+		Spec: authentikv1alpha1.ApplicationSpec{
+			ConnectionRef: authentikv1alpha1.ConnectionReference{Name: "primary"},
+			Slug:          "defaults",
+			Name:          "Defaults",
+		},
+	}
+	if err := c.Create(ctx, app); err != nil {
+		t.Fatalf("creating application: %v", err)
+	}
+	if got := app.Spec.PolicyEngineMode; got != "" {
+		t.Errorf("policyEngineMode defaulted to %q, want it left unset", got)
+	}
+
+	// The enum still applies when the field is set.
+	bad := app.DeepCopy()
+	bad.ObjectMeta = metav1.ObjectMeta{Name: "bad-mode", Namespace: ns}
+	bad.Spec.Slug = "bad-mode"
+	bad.Spec.PolicyEngineMode = "most"
+	assertAdmission(t, c.Create(ctx, bad), "policyEngineMode")
 }
 
 // assertAdmission checks an API server response against an expectation.

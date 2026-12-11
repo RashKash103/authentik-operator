@@ -42,6 +42,37 @@ else.
     the operator to one node and one replica — which is exactly what leader
     election exists to avoid.
 
+## Fields the manifest leaves out are left alone
+
+The operator owns the fields a manifest sets, and only those. A field left out
+keeps whatever value it has in authentik, whether an administrator set it in the
+UI or authentik chose it when the object was created. That is what makes
+adopting an existing configuration safe: a manifest can start with only the
+required fields and grow one field at a time.
+
+This holds for every kind, including the fields authentik requires on every
+update or replaces whole:
+
+| Kind | Left out of the manifest | Effect in authentik |
+| --- | --- | --- |
+| Application | `providerRef`, `backchannelProviderRefs` | Attached providers stay attached |
+| OAuth2Provider | `redirectURIs` | The existing redirect URIs are kept |
+| Outpost | `config`, or some of its keys | Undeclared keys are kept; declared keys are applied over them |
+| Outpost | `serviceConnectionRef` | The existing service connection stays |
+| Service connections | `local`, TLS key pairs, `url` | Kept as they are |
+
+No field has a schema default that is sent to authentik, so nothing changes
+behind a manifest's back. Required fields, such as a proxy provider's `mode`,
+have no default either: the manifest has to say what it means.
+
+!!! note "Removing a field from a manifest does not clear it"
+
+    Because an omitted field is left alone, deleting a line from a manifest
+    stops the operator managing that field but does not reset it in authentik.
+    To change a value, set the new one. To clear a reference such as an
+    application's provider, do it in authentik after removing it from the
+    manifest.
+
 ## Deletion deletes an ID, not a name
 
 ```go

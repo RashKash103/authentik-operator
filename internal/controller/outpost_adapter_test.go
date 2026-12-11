@@ -111,10 +111,8 @@ func TestOutpostRequestSendsEmptyProviderList(t *testing.T) {
 	}
 }
 
-// Dropping serviceConnectionRef from the spec has to detach the connection.
-// Omitting the field from the request would leave authentik managing a
-// deployment nobody asked for any more, while the resource reported success.
-func TestOutpostRequestClearsRemovedServiceConnection(t *testing.T) {
+// A new outpost with no service connection declared is created without one.
+func TestOutpostRequestForNewOutpostHasNoServiceConnection(t *testing.T) {
 	adapter := &outpostAdapter{client: &stubAuthentikClient{}, outpost: newOutpost()}
 
 	req, err := adapter.buildRequest()
@@ -122,7 +120,44 @@ func TestOutpostRequestClearsRemovedServiceConnection(t *testing.T) {
 		t.Fatalf("buildRequest: %v", err)
 	}
 	if !req.ServiceConnection.IsSet() || req.ServiceConnection.Get() != nil {
-		t.Error("serviceConnection must be sent as an explicit null so authentik detaches it")
+		t.Error("serviceConnection must be an explicit null for a new outpost that declares none")
+	}
+}
+
+// authentik replaces an outpost's whole config on update. An adopted outpost
+// whose manifest declares one key, or none, must keep every other key it has,
+// and keep its service connection.
+func TestOutpostRequestKeepsUndeclaredConfigAndServiceConnection(t *testing.T) {
+	outpost := newOutpost()
+	outpost.Spec.Config = map[string]apiextensionsv1.JSON{"log_level": {Raw: []byte(`"info"`)}}
+
+	adapter := &outpostAdapter{
+		client:  &stubAuthentikClient{},
+		outpost: outpost,
+		observed: &api.Outpost{
+			Pk:   "uuid",
+			Name: "edge",
+			Type: api.OUTPOSTTYPEENUM_PROXY,
+			Config: map[string]any{
+				"authentik_host": "https://auth.example.com",
+				"log_level":      "debug",
+			},
+			ServiceConnection: *api.NewNullableString(ptrString("sc-uuid")),
+		},
+	}
+
+	req, err := adapter.buildRequest()
+	if err != nil {
+		t.Fatalf("buildRequest: %v", err)
+	}
+	if got := req.Config["authentik_host"]; got != "https://auth.example.com" {
+		t.Errorf("authentik_host = %v; an undeclared key must be kept", got)
+	}
+	if got := req.Config["log_level"]; got != "info" {
+		t.Errorf("log_level = %v; a declared key must win over the observed value", got)
+	}
+	if got := req.GetServiceConnection(); got != "sc-uuid" {
+		t.Errorf("serviceConnection = %q; an undeclared connection must be kept", got)
 	}
 }
 

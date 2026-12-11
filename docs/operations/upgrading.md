@@ -80,6 +80,40 @@ Leaving the field out of the manifest is not enough: the stored value came from
 the old default, not from your manifest, so `kubectl apply` and GitOps tools
 leave it in place. Patch it once by hand.
 
+### Fields left out of a manifest are no longer overwritten
+
+Adopting an object with a minimal manifest used to overwrite parts of it in
+authentik:
+
+- an application lost its provider and back-channel providers,
+- an OAuth2 provider lost its redirect URIs,
+- an operator-managed outpost lost its whole `config` and its service
+  connection,
+- a service connection became remote and lost its TLS key pairs,
+- `Application.policyEngineMode` and `OAuth2Provider.clientType` were reset to
+  their schema defaults, `any` and `confidential`.
+
+Each of these is now left as authentik has it when the manifest does not set
+it, and the two schema defaults are gone. See
+[Ownership and deletion](../guides/ownership.md#fields-the-manifest-leaves-out-are-left-alone).
+
+The other side of this: **removing a field from a manifest no longer clears it
+in authentik.** If you relied on deleting `providerRef`,
+`backchannelProviderRefs`, `serviceConnectionRef`, a TLS key pair or an outpost
+`config` key to detach or reset something, do that in authentik instead.
+
+Resources stored before the upgrade still carry `policyEngineMode: any` and
+`clientType: confidential` from the old defaults, and keep sending them. Remove
+the stored value from any adopted resource where that is not what authentik
+should have:
+
+```sh
+kubectl patch applications <name> -n <namespace> --type=json \
+  -p '[{"op": "remove", "path": "/spec/policyEngineMode"}]'
+kubectl patch oauth2providers <name> -n <namespace> --type=json \
+  -p '[{"op": "remove", "path": "/spec/clientType"}]'
+```
+
 ---
 
 ## v0.2.0 → v0.3.0
