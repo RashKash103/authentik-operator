@@ -101,8 +101,7 @@
           "type": "object"
         },
         "deletionPolicy": {
-          "default": "Delete",
-          "description": "DeletionPolicy controls what happens to the authentik application when\nthis resource is deleted.",
+          "description": "DeletionPolicy controls what happens to the authentik application when\nthis resource is deleted.\n\nLeft unset, the effective policy depends on how the object was acquired:\none this resource created is deleted, and one it adopted is left in\nplace. status.effectiveDeletionPolicy shows which applies. Set it\nexplicitly to choose either for any object.",
           "enum": [
             "Delete",
             "Orphan"
@@ -212,7 +211,7 @@
       "description": "ApplicationStatus reports the application's state in authentik.",
       "properties": {
         "adopted": {
-          "description": "Adopted records that this resource took over a pre-existing authentik\nobject rather than creating it.",
+          "description": "Adopted records that this resource took over a pre-existing authentik\nobject rather than creating it. Once set it stays set, even if the\nobject is later deleted in authentik and recreated.",
           "type": "boolean"
         },
         "authentikURL": {
@@ -285,6 +284,14 @@
             "type"
           ],
           "x-kubernetes-list-type": "map"
+        },
+        "effectiveDeletionPolicy": {
+          "description": "EffectiveDeletionPolicy is what will happen to the authentik object when\nthis resource is deleted: spec.deletionPolicy when set, otherwise Orphan\nfor an adopted object and Delete for one this resource created.",
+          "enum": [
+            "Delete",
+            "Orphan"
+          ],
+          "type": "string"
         },
         "lastSyncedTime": {
           "description": "LastSyncedTime is when the resource last reconciled successfully.",

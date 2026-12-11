@@ -92,6 +92,7 @@ func (r *KubernetesServiceConnectionReconciler) Reconcile(ctx context.Context, r
 	}
 
 	recordServiceConnectionIdentity(&conn.Status.ServiceConnectionStatus, outcome, adapter.DesiredName(), akClient.BaseURL())
+	conn.Status.EffectiveDeletionPolicy = conn.DeletionPolicy()
 
 	MarkReady(&conn.Status.Conditions, conn.Generation)
 	if err := r.Status().Update(ctx, &conn); err != nil {
@@ -241,6 +242,7 @@ func (r *DockerServiceConnectionReconciler) Reconcile(ctx context.Context, req c
 	}
 
 	recordServiceConnectionIdentity(&conn.Status.ServiceConnectionStatus, outcome, adapter.DesiredName(), akClient.BaseURL())
+	conn.Status.EffectiveDeletionPolicy = conn.DeletionPolicy()
 
 	MarkReady(&conn.Status.Conditions, conn.Generation)
 	if err := r.Status().Update(ctx, &conn); err != nil {

@@ -18,7 +18,8 @@ spec:
     name: default
 
   adoptionPolicy: FailOnConflict   # default
-  deletionPolicy: Delete           # default
+  # deletionPolicy: unset deletes an application this resource created and
+  # keeps an adopted one. Set Delete or Orphan to choose explicitly.
 
   slug: grafana
   name: Grafana
@@ -213,8 +214,11 @@ grafana   grafana   OAuth2     True    4h
 
 ## Deletion
 
-`deletionPolicy: Delete` (the default) removes the authentik application when
-the Kubernetes resource is deleted. `Orphan` leaves it in place.
+`deletionPolicy: Delete` removes the authentik application when the Kubernetes
+resource is deleted, and `Orphan` leaves it in place. Left unset, an application
+this resource created is deleted and an adopted one is kept;
+`status.effectiveDeletionPolicy` shows which applies. See
+[Ownership and deletion](ownership.md#what-deletion-does-by-default).
 
 !!! note "Deleting an application does not delete its provider"
 

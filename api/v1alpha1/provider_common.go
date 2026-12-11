@@ -70,7 +70,11 @@ type ProviderCommonSpec struct {
 
 	// DeletionPolicy controls what happens to the authentik provider when this
 	// resource is deleted.
-	// +kubebuilder:default=Delete
+	//
+	// Left unset, the effective policy depends on how the object was acquired:
+	// one this resource created is deleted, and one it adopted is left in
+	// place. status.effectiveDeletionPolicy shows which applies. Set it
+	// explicitly to choose either for any object.
 	// +optional
 	Deletion DeletionPolicy `json:"deletionPolicy,omitempty"`
 }

@@ -468,6 +468,7 @@ func (r *OutpostReconciler) recordIdentity(
 	status.RemoteName = adapter.DesiredName()
 	status.AuthentikURL = adapter.client.BaseURL()
 	status.Adopted = status.Adopted || outcome.Adopted
+	status.EffectiveDeletionPolicy = outpost.DeletionPolicy()
 	now := metav1.Now()
 	status.LastSyncedTime = &now
 

@@ -42,7 +42,11 @@ type ServiceConnectionCommonSpec struct {
 
 	// DeletionPolicy controls what happens to the authentik service connection
 	// when this resource is deleted.
-	// +kubebuilder:default=Delete
+	//
+	// Left unset, the effective policy depends on how the object was acquired:
+	// one this resource created is deleted, and one it adopted is left in
+	// place. status.effectiveDeletionPolicy shows which applies. Set it
+	// explicitly to choose either for any object.
 	// +optional
 	Deletion DeletionPolicy `json:"deletionPolicy,omitempty"`
 }
@@ -128,7 +132,9 @@ func (c *KubernetesServiceConnection) ConnectionRef() ConnectionReference {
 }
 
 // DeletionPolicy implements controller.ManagedObject.
-func (c *KubernetesServiceConnection) DeletionPolicy() DeletionPolicy { return c.Spec.Deletion }
+func (c *KubernetesServiceConnection) DeletionPolicy() DeletionPolicy {
+	return EffectiveDeletionPolicy(c.Spec.Deletion, c.ManagedStatus())
+}
 
 // AdoptionPolicy implements controller.ManagedObject.
 func (c *KubernetesServiceConnection) AdoptionPolicy() AdoptionPolicy { return c.Spec.Adoption }
@@ -221,7 +227,9 @@ func (c *DockerServiceConnection) ConnectionRef() ConnectionReference {
 }
 
 // DeletionPolicy implements controller.ManagedObject.
-func (c *DockerServiceConnection) DeletionPolicy() DeletionPolicy { return c.Spec.Deletion }
+func (c *DockerServiceConnection) DeletionPolicy() DeletionPolicy {
+	return EffectiveDeletionPolicy(c.Spec.Deletion, c.ManagedStatus())
+}
 
 // AdoptionPolicy implements controller.ManagedObject.
 func (c *DockerServiceConnection) AdoptionPolicy() AdoptionPolicy { return c.Spec.Adoption }

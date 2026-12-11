@@ -137,7 +137,11 @@ type OutpostSpec struct {
 
 	// DeletionPolicy controls what happens to the authentik outpost when this
 	// resource is deleted.
-	// +kubebuilder:default=Delete
+	//
+	// Left unset, the effective policy depends on how the object was acquired:
+	// one this resource created is deleted, and one it adopted is left in
+	// place. status.effectiveDeletionPolicy shows which applies. Set it
+	// explicitly to choose either for any object.
 	// +optional
 	Deletion DeletionPolicy `json:"deletionPolicy,omitempty"`
 }
@@ -219,7 +223,7 @@ func (o *Outpost) DeletionPolicy() DeletionPolicy {
 	if o.ReferencesExisting() {
 		return DeletionPolicyOrphan
 	}
-	return o.Spec.Deletion
+	return EffectiveDeletionPolicy(o.Spec.Deletion, o.ManagedStatus())
 }
 
 // ReferencesExisting reports whether this resource points at an outpost that

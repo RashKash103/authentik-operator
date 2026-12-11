@@ -46,6 +46,40 @@ kubectl get proxyproviders -A \
   -o custom-columns=NAMESPACE:.metadata.namespace,NAME:.metadata.name,MODE:.spec.mode,ADOPTED:.status.adopted
 ```
 
+### Adopted objects are kept by default when their resource is deleted
+
+`deletionPolicy` no longer defaults to `Delete`. Left unset, an object the
+resource created is still deleted with it, but an object it **adopted** is left
+in authentik. `status.effectiveDeletionPolicy` reports which applies. See
+[Ownership and deletion](../guides/ownership.md#what-deletion-does-by-default).
+
+**Existing resources do not change on their own.** The old default was stored
+with every object, so each one already carries `deletionPolicy: Delete` as if
+you had written it. To give an adopted resource the new behaviour, remove the
+field, or set `Orphan`.
+
+List adopted resources that will still delete their authentik object:
+
+```sh
+for kind in applications oauth2providers samlproviders proxyproviders outposts \
+            kubernetesserviceconnections dockerserviceconnections; do
+  kubectl get "$kind" -A -o json | jq -r --arg kind "$kind" '.items[]
+    | select(.status.adopted == true and .spec.deletionPolicy == "Delete")
+    | "\($kind) \(.metadata.namespace)/\(.metadata.name)"'
+done
+```
+
+Then, for each one that should be kept:
+
+```sh
+kubectl patch <kind> <name> -n <namespace> --type=json \
+  -p '[{"op": "remove", "path": "/spec/deletionPolicy"}]'
+```
+
+Leaving the field out of the manifest is not enough: the stored value came from
+the old default, not from your manifest, so `kubectl apply` and GitOps tools
+leave it in place. Patch it once by hand.
+
 ---
 
 ## v0.2.0 → v0.3.0
