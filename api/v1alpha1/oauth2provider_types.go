@@ -83,9 +83,10 @@ type OAuth2ProviderSpec struct {
 	ProviderCommonSpec `json:",inline"`
 
 	// ClientType is confidential for clients that can keep a secret, public
-	// for those that cannot (SPAs, native apps).
+	// for those that cannot (SPAs, native apps). Left unset, the provider keeps
+	// the type it has in authentik; authentik creates new providers as
+	// confidential.
 	// +kubebuilder:validation:Enum=confidential;public
-	// +kubebuilder:default=confidential
 	// +optional
 	ClientType string `json:"clientType,omitempty"`
 

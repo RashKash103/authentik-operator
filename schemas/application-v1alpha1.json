@@ -37,7 +37,7 @@
           "type": "string"
         },
         "backchannelProviderRefs": {
-          "description": "BackchannelProviderRefs are additional providers attached to this\napplication for back-channel use, such as SCIM provisioning or an LDAP\nbind, alongside the primary provider that handles the login itself.",
+          "description": "BackchannelProviderRefs are additional providers attached to this\napplication for back-channel use, such as SCIM provisioning or an LDAP\nbind, alongside the primary provider that handles the login itself.\nLeft empty, the operator does not change them, so an adopted\napplication keeps its own.",
           "items": {
             "description": "ProviderReference points at a provider, either one this operator manages in\nthe same namespace or one that already exists in authentik.\n\nDeclared here but shared with Outpost, which references providers the same\nway. It lives in this file rather than a shared one only because Application\nwas the first consumer.\n\nThe reference is resolved through the provider resource's own\nstatus.providerID rather than by looking its name up in authentik, so the\nKubernetes objects stay the source of truth and renaming a provider inside\nauthentik cannot silently repoint an application at something else.\n\nA namespaced provider is always resolved in the application's own namespace.\nCross-namespace references are deliberately not supported: they would let\nanyone who can create a referring resource in one namespace attach a\nprovider, and therefore credentials, owned by another.",
             "properties": {
@@ -143,8 +143,7 @@
           "type": "boolean"
         },
         "policyEngineMode": {
-          "default": "any",
-          "description": "PolicyEngineMode selects whether every policy bound to this application\nmust pass, or any one of them.",
+          "description": "PolicyEngineMode selects whether every policy bound to this application\nmust pass, or any one of them. Left unset, the application keeps the mode\nit has in authentik; authentik creates new applications with any.",
           "enum": [
             "all",
             "any"
@@ -152,7 +151,7 @@
           "type": "string"
         },
         "providerRef": {
-          "description": "ProviderRef is the provider that authenticates users for this\napplication. Leave unset for an application that only appears in the\nuser library and is not itself protected.",
+          "description": "ProviderRef is the provider that authenticates users for this\napplication. Left unset, the operator does not change it: a new\napplication is created without a provider, and an adopted one keeps the\nprovider it already has.",
           "properties": {
             "existingProviderName": {
               "description": "ExistingProviderName is the name of a provider that already exists in\nauthentik and is maintained outside the operator. Use it to attach to a\nprovider somebody else created, rather than one this operator manages.",

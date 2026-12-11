@@ -111,8 +111,7 @@
           "type": "object"
         },
         "clientType": {
-          "default": "confidential",
-          "description": "ClientType is confidential for clients that can keep a secret, public\nfor those that cannot (SPAs, native apps).",
+          "description": "ClientType is confidential for clients that can keep a secret, public\nfor those that cannot (SPAs, native apps). Left unset, the provider keeps\nthe type it has in authentik; authentik creates new providers as\nconfidential.",
           "enum": [
             "confidential",
             "public"

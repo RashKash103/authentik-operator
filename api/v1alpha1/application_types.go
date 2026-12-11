@@ -123,14 +123,17 @@ type ApplicationSpec struct {
 	Slug string `json:"slug"`
 
 	// ProviderRef is the provider that authenticates users for this
-	// application. Leave unset for an application that only appears in the
-	// user library and is not itself protected.
+	// application. Left unset, the operator does not change it: a new
+	// application is created without a provider, and an adopted one keeps the
+	// provider it already has.
 	// +optional
 	ProviderRef *ProviderReference `json:"providerRef,omitempty"`
 
 	// BackchannelProviderRefs are additional providers attached to this
 	// application for back-channel use, such as SCIM provisioning or an LDAP
 	// bind, alongside the primary provider that handles the login itself.
+	// Left empty, the operator does not change them, so an adopted
+	// application keeps its own.
 	// +optional
 	BackchannelProviderRefs []ProviderReference `json:"backchannelProviderRefs,omitempty"`
 
@@ -172,8 +175,8 @@ type ApplicationSpec struct {
 	Group string `json:"group,omitempty"`
 
 	// PolicyEngineMode selects whether every policy bound to this application
-	// must pass, or any one of them.
-	// +kubebuilder:default=any
+	// must pass, or any one of them. Left unset, the application keeps the mode
+	// it has in authentik; authentik creates new applications with any.
 	// +optional
 	PolicyEngineMode ApplicationPolicyEngineMode `json:"policyEngineMode,omitempty"`
 
