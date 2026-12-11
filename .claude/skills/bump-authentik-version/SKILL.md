@@ -98,6 +98,12 @@ the fields whose `required` status changed on schemas the operator decodes. It
 is the same class of break that pins the operator to one series at a time, so
 read it before starting: it tells you which adapters step 3 will touch.
 
+For a patch bump within the pinned series, run
+`just check-api-drift --released-patches` instead. It judges each newer patch
+against the client already released, which is what an install that
+auto-updates authentik patches is running. A finding there is the reason to do
+the patch release at all.
+
 An empty report does not mean no work. It means no *decode-breaking* shape
 change; renamed Go symbols in the generated client are a separate matter and
 still show up as compile errors in step 2.

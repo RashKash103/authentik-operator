@@ -1,0 +1,20 @@
+# A minimal spec standing in for the release a client was generated from.
+# Application and PolicyEngineMode are real names the operator uses, which is
+# what puts them in scope.
+components:
+  schemas:
+    Application:
+      type: object
+      required: [pk, slug, policy_engine_mode]
+      properties:
+        pk: {type: string}
+        slug: {type: string}
+        policy_engine_mode: {$ref: '#/components/schemas/PolicyEngineMode'}
+    ApplicationRequest:
+      type: object
+      required: [slug]
+      properties:
+        slug: {type: string}
+    PolicyEngineMode:
+      type: string
+      enum: [all, any]
