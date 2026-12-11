@@ -79,12 +79,12 @@ func (a *applicationAdapter) FindByName(ctx context.Context) (string, error) {
 	const op = "list applications"
 	slug := a.DesiredName()
 
-	// SuperuserFullList is required: the list endpoint filters by policy-based
-	// access by default, so without it an application the token's user is not
-	// permitted to launch reads as absent and the operator would try to create
-	// a duplicate.
+	// This must be the RBAC-filtered list, not the policy-filtered
+	// /core/applications/@accessible/: an application whose policies deny the
+	// token's user would otherwise read as absent, and the operator would try
+	// to create a duplicate.
 	list, resp, err := a.client.API().CoreAPI.CoreApplicationsList(ctx).
-		Slug(slug).SuperuserFullList(true).PageSize(100).Execute()
+		Slug(slug).PageSize(100).Execute()
 	if err != nil {
 		return "", authentik.MapResponseError(op, resp, err)
 	}

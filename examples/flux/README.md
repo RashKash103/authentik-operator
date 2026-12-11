@@ -30,7 +30,7 @@ If you do want automatic updates within a series, swap `ref.tag` for:
 
 ```yaml
   ref:
-    semver: ">=0.3.2 <0.4.0"
+    semver: ">=0.4.0 <0.5.0"
 ```
 
 ## Registry credentials

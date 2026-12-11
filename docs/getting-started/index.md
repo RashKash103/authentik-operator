@@ -27,9 +27,9 @@ in four steps:
 ### Which authentik this release supports
 
 <!-- BEGIN SUPPORTED-VERSIONS -->
-| authentik series | Tested image                          | Status    |
-| ---------------- | ------------------------------------- | --------- |
-| `2026.8`         | `ghcr.io/goauthentik/server:2026.8.7` | Supported |
+| authentik series | Tested image                           | Status    |
+| ---------------- | -------------------------------------- | --------- |
+| `2026.11`        | `ghcr.io/goauthentik/server:2026.11.0` | Supported |
 <!-- END SUPPORTED-VERSIONS -->
 
 The operator checks this at runtime: below the floor it refuses to reconcile and

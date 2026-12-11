@@ -24,7 +24,7 @@
 name: ${COMPOSE_PROJECT_NAME:-authentik-operator-test}
 
 x-authentik-common: &authentik-common
-  image: ${AUTHENTIK_IMAGE:-ghcr.io/goauthentik/server}:${AUTHENTIK_TAG:-2026.8.7}
+  image: ${AUTHENTIK_IMAGE:-ghcr.io/goauthentik/server}:${AUTHENTIK_TAG:-2026.11.0}
   restart: unless-stopped
   shm_size: 512mb
   depends_on:
@@ -52,6 +52,10 @@ x-authentik-common: &authentik-common
     AUTHENTIK_BOOTSTRAP_TOKEN: ${AUTHENTIK_BOOTSTRAP_TOKEN:-authentik-operator-e2e-bootstrap-token}
     AUTHENTIK_BOOTSTRAP_PASSWORD: ${AUTHENTIK_BOOTSTRAP_PASSWORD:-authentik-operator-e2e-admin-password}
     AUTHENTIK_BOOTSTRAP_EMAIL: ${AUTHENTIK_BOOTSTRAP_EMAIL:-akadmin@e2e.localhost}
+
+    # Required from 2026.11: without it the web server exits during startup
+    # and the container restarts in a loop, answering 503 in between.
+    AUTHENTIK_WEB__BASE_URL: ${AUTHENTIK_WEB__BASE_URL:-http://localhost:${AUTHENTIK_HOST_PORT:-9000}}
 
     AUTHENTIK_LOG_LEVEL: ${AUTHENTIK_LOG_LEVEL:-info}
     # Keep a throwaway test instance from phoning home or hitting gravatar.

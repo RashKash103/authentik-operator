@@ -71,10 +71,17 @@ func serviceConnectionJSON(pk, name string) string {
 }
 
 func versionJSON(current string) string {
+	// version_latest is what authentik 2026.11 returns with its update check
+	// disabled: placeholders, but every property the client requires.
 	return fmt.Sprintf(`{
-		"version_current": %q, "version_latest": %q, "version_latest_valid": true,
+		"version_current": %q,
+		"version_latest": {
+			"version": "0.0.0", "changelog": "",
+			"changelog_url": "https://docs.goauthentik.io/",
+			"reason": "other", "valid": false
+		},
 		"build_hash": "", "outdated": false, "outpost_outdated": false
-	}`, current, current)
+	}`, current)
 }
 
 // --- fake server ----------------------------------------------------------
