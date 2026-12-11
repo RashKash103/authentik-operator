@@ -205,6 +205,7 @@ func (r *ApplicationReconciler) recordIdentity(
 	status.RemoteName = adapter.DesiredName()
 	status.AuthentikURL = adapter.client.BaseURL()
 	status.Adopted = status.Adopted || outcome.Adopted
+	status.EffectiveDeletionPolicy = app.DeletionPolicy()
 	now := metav1.Now()
 	status.LastSyncedTime = &now
 

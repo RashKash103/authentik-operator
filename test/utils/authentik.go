@@ -94,3 +94,48 @@ func WaitForOAuth2SubMode(
 	t.Fatalf("timed out after %s waiting for provider %d to report subMode %q; last saw %q",
 		timeout, pk, want, last)
 }
+
+// CreateApplication creates an application directly in authentik, as an
+// administrator would in the UI, so a test can adopt something the operator
+// never created.
+func CreateApplication(t *testing.T, ctx context.Context, c authentik.Client, name, slug string) {
+	t.Helper()
+
+	_, resp, err := c.API().CoreAPI.CoreApplicationsCreate(ctx).
+		ApplicationRequest(*api.NewApplicationRequest(name, slug)).Execute()
+	if err != nil {
+		t.Fatalf("creating application %q out of band: %v",
+			slug, authentik.MapResponseError("create application", resp, err))
+	}
+}
+
+// ApplicationExists reports whether an application with this slug exists in
+// authentik.
+func ApplicationExists(t *testing.T, ctx context.Context, c authentik.Client, slug string) bool {
+	t.Helper()
+
+	_, resp, err := c.API().CoreAPI.CoreApplicationsRetrieve(ctx, slug).Execute()
+	if err == nil {
+		return true
+	}
+	mapped := authentik.MapResponseError("read application", resp, err)
+	if authentik.IsNotFound(mapped) {
+		return false
+	}
+	t.Fatalf("reading application %q: %v", slug, mapped)
+	return false
+}
+
+// DeleteApplicationIfPresent removes an application directly in authentik,
+// tolerating one that is already gone. Tests register it as cleanup so an
+// object created out of band never outlives the run.
+func DeleteApplicationIfPresent(t *testing.T, ctx context.Context, c authentik.Client, slug string) {
+	t.Helper()
+
+	resp, err := c.API().CoreAPI.CoreApplicationsDestroy(ctx, slug).Execute()
+	if err != nil {
+		if mapped := authentik.MapResponseError("delete application", resp, err); !authentik.IsNotFound(mapped) {
+			t.Logf("deleting application %q: %v", slug, mapped)
+		}
+	}
+}

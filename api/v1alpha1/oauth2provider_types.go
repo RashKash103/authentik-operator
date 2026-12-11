@@ -219,7 +219,9 @@ type OAuth2ProviderList struct {
 func (p *OAuth2Provider) ConnectionRef() ConnectionReference { return p.Spec.ConnectionRef }
 
 // DeletionPolicy implements controller.ManagedObject.
-func (p *OAuth2Provider) DeletionPolicy() DeletionPolicy { return p.Spec.Deletion }
+func (p *OAuth2Provider) DeletionPolicy() DeletionPolicy {
+	return EffectiveDeletionPolicy(p.Spec.Deletion, p.ManagedStatus())
+}
 
 // AdoptionPolicy implements controller.ManagedObject.
 func (p *OAuth2Provider) AdoptionPolicy() AdoptionPolicy { return p.Spec.Adoption }

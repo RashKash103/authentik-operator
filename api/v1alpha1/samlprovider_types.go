@@ -208,7 +208,9 @@ type SAMLProviderList struct {
 func (p *SAMLProvider) ConnectionRef() ConnectionReference { return p.Spec.ConnectionRef }
 
 // DeletionPolicy implements controller.ManagedObject.
-func (p *SAMLProvider) DeletionPolicy() DeletionPolicy { return p.Spec.Deletion }
+func (p *SAMLProvider) DeletionPolicy() DeletionPolicy {
+	return EffectiveDeletionPolicy(p.Spec.Deletion, p.ManagedStatus())
+}
 
 // AdoptionPolicy implements controller.ManagedObject.
 func (p *SAMLProvider) AdoptionPolicy() AdoptionPolicy { return p.Spec.Adoption }

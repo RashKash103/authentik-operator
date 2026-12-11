@@ -243,8 +243,11 @@ func TestOAuth2ProviderDefaults(t *testing.T) {
 	if got := obj.Spec.Adoption; got != authentikv1alpha1.AdoptionPolicyFailOnConflict {
 		t.Errorf("adoptionPolicy defaulted to %q, want FailOnConflict", got)
 	}
-	if got := obj.Spec.Deletion; got != authentikv1alpha1.DeletionPolicyDelete {
-		t.Errorf("deletionPolicy defaulted to %q, want Delete", got)
+	// deletionPolicy must stay unset: the controller tells an adopted object
+	// from a created one only when the field was left out, so a schema default
+	// would silently turn every adopted object back into Delete.
+	if got := obj.Spec.Deletion; got != "" {
+		t.Errorf("deletionPolicy defaulted to %q, want it left unset", got)
 	}
 	if got := obj.Spec.ClientType; got != "confidential" {
 		t.Errorf("clientType defaulted to %q, want confidential", got)

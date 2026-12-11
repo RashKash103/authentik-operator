@@ -59,6 +59,38 @@ Two consequences worth knowing:
   means no authentik object was created, so the finalizer is released
   immediately rather than guessing at a name.
 
+## What deletion does by default
+
+`deletionPolicy` decides whether deleting the resource also deletes the
+authentik object. Left unset, the answer depends on how the resource got the
+object:
+
+| How the object was acquired | `deletionPolicy` unset | `Delete` | `Orphan` |
+| --- | --- | --- | --- |
+| Created by this resource | Deleted | Deleted | Kept |
+| Adopted (`status.adopted: true`) | **Kept** | Deleted | Kept |
+
+An adopted object existed before the resource did, so removing the manifest
+leaves it where it was. `status.effectiveDeletionPolicy` shows which policy
+applies to each resource.
+
+`status.adopted` is set once and never cleared. An adopted object that is later
+deleted in authentik and recreated by the operator is still treated as adopted,
+because the safer mistake is to keep an object rather than delete it.
+
+!!! danger "GitOps pruning deletes resources"
+
+    With Flux `prune: true`, or Argo CD with pruning on, removing or renaming a
+    manifest deletes its custom resource. Under `Delete` that deletes the
+    authentik object too.
+
+    For an application, that also removes its policy bindings, which the
+    operator does not manage. If the manifest is then restored, the application
+    is recreated **with no bindings, and an application with no bindings is open
+    to every authenticated user**. Leave `deletionPolicy` unset on adopted
+    objects, or set `Orphan`, unless you have decided removal should really
+    delete them.
+
 ## Several operators, one authentik
 
 Each operator install has its own etcd, its own custom resources, and its own

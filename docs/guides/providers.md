@@ -20,7 +20,8 @@ spec:
     kind: AuthentikConnection      # default
     name: default
   adoptionPolicy: FailOnConflict   # default
-  deletionPolicy: Delete           # default
+  # deletionPolicy: unset deletes a provider this resource created and keeps
+  # an adopted one. Set Delete or Orphan to choose explicitly.
 ```
 
 ## References point at other resources
