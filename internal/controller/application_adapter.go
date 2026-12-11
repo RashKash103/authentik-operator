@@ -60,6 +60,10 @@ func (a *applicationAdapter) DesiredName() string {
 	return a.app.Spec.Slug
 }
 
+// NameIgnoresCluster reports that an application's slug is never scoped: it
+// is part of the login URL and visible to users. See TestApplicationSlugIsNotScoped.
+func (a *applicationAdapter) NameIgnoresCluster() bool { return true }
+
 func (a *applicationAdapter) Exists(ctx context.Context, id string) (bool, error) {
 	const op = "retrieve application"
 

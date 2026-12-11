@@ -19,9 +19,13 @@ package controller
 // ScopedName returns the name an object carries in authentik.
 //
 // Several operators can share one authentik - one per cluster, or one reaching
-// it directly while another goes through a proxy. authentik has no ownership
-// marker on providers or applications, so the only way for an operator to tell
-// its own objects from another's is to scope the name it uses.
+// it directly while another goes through a proxy. authentik has nowhere to
+// record which operator manages an object, so the only way for an operator to
+// tell its own objects from another's by name is to scope the name it uses.
+// Once found, an object is tracked by status.remoteID; the name only matters
+// for creating and adopting. See ADR 0003.
+//
+// Application slugs are deliberately not scoped; see TestApplicationSlugIsNotScoped.
 //
 // With a cluster identity set, a provider named "grafana" is created as
 // "grafana-prod-eu". Lookups use the same scoped name, so an operator never

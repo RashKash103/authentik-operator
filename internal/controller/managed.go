@@ -89,6 +89,11 @@ type SyncRequest struct {
 	Adapter  RemoteAdapter
 	Recorder recorder.EventRecorder
 	Scheme   *runtime.Scheme
+
+	// Cluster is the connection's cluster identity, empty when none is set.
+	// Without one, this installation cannot tell an object another
+	// installation manages from one it may take over.
+	Cluster string
 }
 
 // SyncOutcome describes what the engine did, so a caller can log or requeue.
@@ -191,6 +196,28 @@ func adopt(ctx context.Context, req SyncRequest, existingID string) (SyncOutcome
 	if !wasOurs {
 		req.recordf(corev1.EventTypeNormal, "Adopted",
 			"Adopted pre-existing %s %q in authentik", req.Adapter.Kind(), req.Adapter.DesiredName())
+
+		// authentik has nowhere to record which installation manages an
+		// object, so the cluster identity is the only thing keeping two
+		// installations apart. Without it, adoption matches by name alone and
+		// would equally take over an object another installation manages.
+		switch {
+		case !nameScopedByCluster(req.Adapter):
+			log.FromContext(ctx).Info("adopted an object whose name is never cluster-scoped",
+				"kind", req.Adapter.Kind(), "name", req.Adapter.DesiredName())
+			req.recordf(corev1.EventTypeWarning, "AdoptedUnscopedName",
+				"Adopted %s %q by name; its name is never scoped by cluster identity, so if "+
+					"another operator installation shares this authentik it may manage the same object",
+				req.Adapter.Kind(), req.Adapter.DesiredName())
+		case req.Cluster == "":
+			log.FromContext(ctx).Info("adopted an object without a cluster identity",
+				"kind", req.Adapter.Kind(), "name", req.Adapter.DesiredName())
+			req.recordf(corev1.EventTypeWarning, "AdoptedWithoutClusterIdentity",
+				"Adopted %s %q by name with no cluster identity on the connection; if another "+
+					"operator installation shares this authentik, it may manage the same object. "+
+					"Set spec.cluster on every connection when installations share an authentik",
+				req.Adapter.Kind(), req.Adapter.DesiredName())
+		}
 	}
 	return SyncOutcome{RemoteID: existingID, Adopted: !wasOurs, Updated: changed}, nil
 }
@@ -266,6 +293,17 @@ func IsAdoptionConflict(err error) bool {
 // The events API takes a "related" object and an "action" alongside the
 // reason; there is no second object involved here, and the reason doubles as
 // the action because each one already names exactly what was done.
+// unscopedNamer is implemented by adapters whose name in authentik is never
+// scoped by the cluster identity, because the name is visible to end users.
+type unscopedNamer interface {
+	NameIgnoresCluster() bool
+}
+
+func nameScopedByCluster(a RemoteAdapter) bool {
+	u, ok := a.(unscopedNamer)
+	return !ok || !u.NameIgnoresCluster()
+}
+
 func (r SyncRequest) recordf(eventType, reason, format string, args ...any) {
 	if r.Recorder == nil {
 		return
