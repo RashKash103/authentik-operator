@@ -242,11 +242,14 @@ spec:
                 - name
                 type: object
               mode:
-                default: proxy
                 description: |-
                   Mode selects how the outpost serves the application: proxy terminates
                   traffic and forwards it upstream, while the forward modes authorize
                   requests for an existing reverse proxy.
+
+                  Required, with no default: switching an existing provider between proxy
+                  and forward modes changes how every request to the application is
+                  served, so the mode is always stated explicitly.
                 enum:
                 - proxy
                 - forward_single
@@ -337,6 +340,7 @@ spec:
             - connectionRef
             - externalHost
             - invalidationFlow
+            - mode
             type: object
             x-kubernetes-validations:
             - message: internalHost is only valid when mode is proxy; forward_single
