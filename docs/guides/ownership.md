@@ -174,6 +174,27 @@ that the recorded ID does not match. It then applies `adoptionPolicy`:
 See [ADR 0002](../decisions/0002-adoption-policy.md) for why the default is the
 strict one.
 
+!!! warning "Adoption cannot tell another operator's object from a stray one"
+
+    Nothing is written into authentik to say which operator manages an object;
+    `status.remoteID` on the custom resource is the only record. So
+    `AdoptExisting` will take over an object that another operator installation
+    manages, if it can find it by name.
+
+    `spec.cluster` on the connection prevents that for providers, outposts and
+    service connections, by giving each installation different names. It cannot
+    for applications, whose slugs are never scoped. The operator emits a
+    `Warning` event whenever it adopts without that separation:
+
+    | Event reason | When |
+    | --- | --- |
+    | `AdoptedWithoutClusterIdentity` | Adopted through a connection with no `spec.cluster` |
+    | `AdoptedUnscopedName` | Adopted an application, whatever the connection says |
+
+    With a single operator per authentik, these are expected and harmless.
+    With several, treat them as a takeover to investigate. See
+    [ADR 0003](../decisions/0003-ownership-without-markers.md).
+
 ## What is not covered
 
 !!! warning "A resource removed while the operator is down leaks its object"

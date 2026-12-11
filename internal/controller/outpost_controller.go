@@ -112,6 +112,7 @@ func (r *OutpostReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 	}
 	outcome, err := Sync(ctx, SyncRequest{
 		Object: &outpost, Adapter: adapter, Recorder: r.Recorder, Scheme: r.Scheme,
+		Cluster: akClient.Cluster(),
 	})
 	if err != nil {
 		return r.fail(ctx, &outpost, err)
