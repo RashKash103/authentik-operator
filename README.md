@@ -57,7 +57,7 @@ over its REST API using a token you supply.
 <!-- BEGIN SUPPORTED-VERSIONS -->
 | authentik series | Tested image                          | Status    |
 | ---------------- | ------------------------------------- | --------- |
-| `2026.8`         | `ghcr.io/goauthentik/server:2026.8.3` | Supported |
+| `2026.8`         | `ghcr.io/goauthentik/server:2026.8.7` | Supported |
 <!-- END SUPPORTED-VERSIONS -->
 
 <!-- BEGIN SUPPORTED-VERSIONS-BOUNDS -->
@@ -89,7 +89,7 @@ So:
 | -------------------------------------------------------------------------------- | --------- | ----------------------------------------------------------------- |
 | [`0.1.x`](https://github.com/RashKash103/authentik-operator/releases/tag/v0.1.0) | `2026.8`  | First release. API version `v1alpha1`.                            |
 | [`0.2.x`](https://github.com/RashKash103/authentik-operator/releases/tag/v0.2.0) | `2026.8`  | References became objects; `signingKey` became `signingKeyPair`.  |
-| [`0.3.x`](https://github.com/RashKash103/authentik-operator/releases/tag/v0.3.1) | `2026.8`  | Providers declare their outposts; `Outpost.providerRefs` removed. |
+| [`0.3.x`](https://github.com/RashKash103/authentik-operator/releases/tag/v0.3.2) | `2026.8`  | Providers declare their outposts; `Outpost.providerRefs` removed. |
 <!-- END COMPATIBILITY-MATRIX -->
 
 ### Running an older authentik?
@@ -101,7 +101,7 @@ and keep working; they simply stop gaining features.
 <!-- BEGIN PREVIOUS-VERSIONS -->
 | authentik | Use operator                                                                    | Status    |
 | --------- | ------------------------------------------------------------------------------- | --------- |
-| `2026.8`  | [v0.3.1](https://github.com/RashKash103/authentik-operator/releases/tag/v0.3.1) | Supported |
+| `2026.8`  | [v0.3.2](https://github.com/RashKash103/authentik-operator/releases/tag/v0.3.2) | Supported |
 <!-- END PREVIOUS-VERSIONS -->
 
 The operator checks the version it is talking to at runtime. Below the
@@ -169,7 +169,7 @@ There is no chart repository to add — Helm pulls it from the registry directly
 ```sh
 helm install authentik-operator \
   oci://ghcr.io/rashkash103/charts/authentik-operator \
-  --version 0.3.1 \
+  --version 0.3.2 \
   --namespace authentik-operator-system \
   --create-namespace
 ```
@@ -178,8 +178,8 @@ Pin `--version` to the release matching your authentik; see
 [Version policy](#version-policy). Inspect before installing with:
 
 ```sh
-helm show values oci://ghcr.io/rashkash103/charts/authentik-operator --version 0.3.1
-helm show crds   oci://ghcr.io/rashkash103/charts/authentik-operator --version 0.3.1
+helm show values oci://ghcr.io/rashkash103/charts/authentik-operator --version 0.3.2
+helm show crds   oci://ghcr.io/rashkash103/charts/authentik-operator --version 0.3.2
 ```
 
 The chart is also attached to each GitHub release as a `.tgz`, and the source
@@ -223,7 +223,7 @@ kubectl apply -f dist/install.yaml
 Set a different image with `IMG`:
 
 ```sh
-IMG=ghcr.io/rashkash103/authentik-operator:v0.3.1 just bundle
+IMG=ghcr.io/rashkash103/authentik-operator:v0.3.2 just bundle
 ```
 
 ### From a checkout

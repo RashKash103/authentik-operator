@@ -29,7 +29,7 @@ in four steps:
 <!-- BEGIN SUPPORTED-VERSIONS -->
 | authentik series | Tested image                          | Status    |
 | ---------------- | ------------------------------------- | --------- |
-| `2026.8`         | `ghcr.io/goauthentik/server:2026.8.3` | Supported |
+| `2026.8`         | `ghcr.io/goauthentik/server:2026.8.7` | Supported |
 <!-- END SUPPORTED-VERSIONS -->
 
 The operator checks this at runtime: below the floor it refuses to reconcile and

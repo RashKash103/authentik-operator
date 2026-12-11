@@ -65,7 +65,7 @@ client is built from a single release and cannot decode another.
 <!-- BEGIN SUPPORTED-VERSIONS -->
 | authentik series | Tested image                          | Status    |
 | ---------------- | ------------------------------------- | --------- |
-| `2026.8`         | `ghcr.io/goauthentik/server:2026.8.3` | Supported |
+| `2026.8`         | `ghcr.io/goauthentik/server:2026.8.7` | Supported |
 <!-- END SUPPORTED-VERSIONS -->
 
 Running something older? The release built for it is still published:
@@ -73,7 +73,7 @@ Running something older? The release built for it is still published:
 <!-- BEGIN PREVIOUS-VERSIONS -->
 | authentik | Use operator                                                                    | Status    |
 | --------- | ------------------------------------------------------------------------------- | --------- |
-| `2026.8`  | [v0.3.1](https://github.com/RashKash103/authentik-operator/releases/tag/v0.3.1) | Supported |
+| `2026.8`  | [v0.3.2](https://github.com/RashKash103/authentik-operator/releases/tag/v0.3.2) | Supported |
 <!-- END PREVIOUS-VERSIONS -->
 
 Full detail, including the runtime version gate, is on
