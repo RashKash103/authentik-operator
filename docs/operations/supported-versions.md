@@ -122,6 +122,47 @@ SAMLProvider.url_issuer: newly required (added field)
 A [scheduled workflow](https://github.com/RashKash103/authentik-operator/blob/main/.github/workflows/api-drift.yaml)
 runs it weekly and files an issue on a finding.
 
+### Patches within the supported series
+
+An operator release stays on one client while authentik keeps shipping patches,
+and many installs take those patches automatically. So the second question is
+whether **the client already released** can decode what a newer patch sends:
+
+```sh
+just check-api-drift --released-patches
+```
+
+This compares the release the pinned client was generated from with every
+patch tagged since in the same series, and with the series branch where the
+next patch is prepared. The rules differ from the series check, because the
+client is not regenerated:
+
+| Change in the newer patch | Effect on the pinned client |
+| --- | --- |
+| A response field it requires is removed, or no longer required | Every decode of that type fails |
+| An enum gains a value | Every decode that meets the value fails: the generated client rejects enum values it does not know |
+| A request field becomes required | Every create and update of that type is rejected |
+| An enum loses a value | Requests sending that value are rejected |
+| A response gains a field, required or not | Nothing: the client keeps unknown fields aside |
+
+The scheduled workflow runs this check too, and files its own issue. A finding
+means the series needs a new operator release built on the newer client.
+
+!!! note "Why decoding is not made tolerant instead"
+
+    Tolerating these changes would mean editing or bypassing the generated
+    client: accepting unknown enum values, and not requiring fields the
+    schema requires. That trades a loud failure for silently decoding a value
+    the operator does not understand into the wrong state, and it would have
+    to be redone on every client bump.
+
+    The change that is common in patches, a new optional field, is already
+    tolerated. `internal/authentik/decode_test.go` pins down which changes
+    decode and which fail, so a client bump that changes the behaviour shows
+    up as a test failure. The remaining cases are rare in a patch, and
+    detecting them as soon as a patch is released is cheaper than tolerating
+    them for good.
+
 !!! warning "Compatible shapes are not compatible behaviour"
 
     An empty report says the two schemas agree, not that authentik behaves the

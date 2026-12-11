@@ -4,8 +4,17 @@ name: API drift
 # single series: a client generated from one release cannot decode another's
 # response. It has happened silently and was found by the E2E matrix failing.
 #
-# This watches authentik's unreleased tip so the break is known before a release
-# carries it, and it says which field moved rather than just that something did.
+# Two checks run, because the break comes from two directions:
+#
+#   next-series      authentik's unreleased tip against the pinned series, so a
+#                    break is known before the next series is released.
+#   released-patches every patch released in the pinned series, and the branch
+#                    preparing the next one, against the release the pinned
+#                    client was generated from. Installs often take authentik
+#                    patches automatically while the operator stays put, so a
+#                    patch the pinned client cannot decode breaks them silently.
+#
+# Each says which field moved rather than just that something did.
 on:
   schedule:
     # Weekly, Monday 05:00 UTC. authentik ships roughly monthly; weekly is
@@ -22,6 +31,9 @@ on:
     # exercised on the PR that makes it.
     paths:
       - "hack/check-api-drift.py"
+      - "hack/test_check_api_drift.py"
+      - "hack/testdata/api-drift/**"
+      - "go.mod"
       - "supported-versions.yaml"
       - ".github/workflows/api-drift.yaml"
 
@@ -34,7 +46,11 @@ concurrency:
 
 jobs:
   drift:
-    name: compare against authentik
+    name: compare against authentik (${{ matrix.check }})
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [next-series, released-patches]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -55,18 +71,28 @@ jobs:
       - name: Ensure PyYAML is available
         run: python3 -c 'import yaml' 2>/dev/null || pip3 install --quiet "pyyaml==6.0.3"
 
+      - name: Test the checker
+        run: just test-drift-checker
+
       - name: Compare schemas
         id: drift
+        env:
+          CHECK: ${{ matrix.check }}
+          CANDIDATE: ${{ github.event.inputs.candidate || 'main' }}
         run: |
           set -uo pipefail
-          candidate="${{ github.event.inputs.candidate || 'main' }}"
+          if [ "${CHECK}" = "released-patches" ]; then
+            args=(--released-patches)
+          else
+            args=(--candidate "${CANDIDATE}")
+          fi
 
           # The checker's exit code is the contract: non-zero means it found a
           # decode-breaking change. Capture it directly rather than matching its
           # prose - "no decode-breaking changes found" contains the phrase a
           # naive grep looks for, so a clean run reported drift.
           set +e
-          just check-api-drift --candidate "${candidate}" > /tmp/drift.txt 2>&1
+          just check-api-drift "${args[@]}" > /tmp/drift.txt 2>&1
           rc=$?
           set -e
           cat /tmp/drift.txt
@@ -95,26 +121,33 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPORT: ${{ steps.drift.outputs.report }}
+          CHECK: ${{ matrix.check }}
         run: |
           set -euo pipefail
-          title="authentik API drift: the pinned client cannot serve the newer schema"
+          if [ "${CHECK}" = "released-patches" ]; then
+            title="authentik API drift: a released patch breaks the pinned client"
+            label=api-drift-patch
+          else
+            title="authentik API drift: the pinned client cannot serve the newer schema"
+            label=api-drift
+          fi
 
           # Idempotent: the label does not exist on a fresh repository, and
           # `gh issue create --label` fails outright rather than creating it.
-          gh label create api-drift \
+          gh label create "${label}" \
             --description "The pinned authentik client cannot decode a newer schema" \
             --color D93F0B 2>/dev/null || true
           body=$(printf '%s\n\n---\n\nFound by `%s` on %s.\nRun `just check-api-drift` locally to reproduce.\n' \
             "${REPORT}" "${GITHUB_WORKFLOW}" "$(date -u +%Y-%m-%d)")
 
-          existing=$(gh issue list --state open --label api-drift \
+          existing=$(gh issue list --state open --label "${label}" \
             --json number --jq '.[0].number // empty')
 
           if [ -n "${existing}" ]; then
             gh issue comment "${existing}" --body "${body}"
             echo "commented on #${existing}"
           else
-            gh issue create --title "${title}" --label api-drift --body "${body}"
+            gh issue create --title "${title}" --label "${label}" --body "${body}"
           fi
 
       - name: Fail the run when the schema has drifted

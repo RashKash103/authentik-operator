@@ -125,6 +125,10 @@ check-crds: manifests
 check-api-drift *ARGS:
     python3 hack/check-api-drift.py {{ ARGS }}
 
+# Test the drift checker's rules against fixtures. Offline.
+test-drift-checker:
+    python3 hack/test_check_api_drift.py
+
 # --------------------------------------------------------------------- verify
 
 # Fail if the version matrix has drifted out of sync.
@@ -166,7 +170,7 @@ verify-helm-docs: helm-docs
 
 # Fail if any generated artifact is out of date. This is the contract.
 [group('verify')]
-verify: manifests generate verify-versions verify-release-version verify-docs verify-api-docs verify-helm-docs verify-chart-rbac verify-schemas check-crds
+verify: manifests generate verify-versions verify-release-version verify-docs verify-api-docs verify-helm-docs verify-chart-rbac verify-schemas check-crds test-drift-checker
     #!/usr/bin/env bash
     set -euo pipefail
     if ! git diff --quiet --exit-code; then
