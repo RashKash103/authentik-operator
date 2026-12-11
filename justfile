@@ -17,7 +17,7 @@ KUSTOMIZE_VERSION := "v5.7.1"
 # HEAD is today, so the binary gating the whole test suite would be a moving
 # target.
 ENVTEST_VERSION := "v0.25.1"
-GOLANGCI_LINT_VERSION := "v2.13.2"
+GOLANGCI_LINT_VERSION := "v2.16.0"
 HELM_DOCS_VERSION := "v1.14.2"
 GOVULNCHECK_VERSION := "v1.1.4"
 CRD_REF_DOCS_VERSION := "v0.3.0"
