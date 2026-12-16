@@ -187,8 +187,7 @@
           "type": "object"
         },
         "mode": {
-          "default": "proxy",
-          "description": "Mode selects how the outpost serves the application: proxy terminates\ntraffic and forwards it upstream, while the forward modes authorize\nrequests for an existing reverse proxy.",
+          "description": "Mode selects how the outpost serves the application: proxy terminates\ntraffic and forwards it upstream, while the forward modes authorize\nrequests for an existing reverse proxy.\n\nRequired, with no default: switching an existing provider between proxy\nand forward modes changes how every request to the application is\nserved, so the mode is always stated explicitly.",
           "enum": [
             "proxy",
             "forward_single",
@@ -262,7 +261,8 @@
         "authorizationFlow",
         "connectionRef",
         "externalHost",
-        "invalidationFlow"
+        "invalidationFlow",
+        "mode"
       ],
       "type": "object",
       "x-kubernetes-validations": [

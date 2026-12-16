@@ -68,9 +68,12 @@ type ProxyProviderSpec struct {
 	// Mode selects how the outpost serves the application: proxy terminates
 	// traffic and forwards it upstream, while the forward modes authorize
 	// requests for an existing reverse proxy.
-	// +kubebuilder:default=proxy
-	// +optional
-	Mode ProxyMode `json:"mode,omitempty"`
+	//
+	// Required, with no default: switching an existing provider between proxy
+	// and forward modes changes how every request to the application is
+	// served, so the mode is always stated explicitly.
+	// +required
+	Mode ProxyMode `json:"mode"`
 
 	// Certificate is the certificate key pair presented for the external
 	// host.

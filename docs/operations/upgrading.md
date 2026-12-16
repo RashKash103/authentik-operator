@@ -22,6 +22,32 @@ anything new and silently drops fields it cannot see.
 
 ---
 
+## v0.4.x → v0.5.0 (unreleased)
+
+### `ProxyProvider.spec.mode` is required
+
+`mode` used to default to `proxy`. Adopting a `forward_single` or
+`forward_domain` provider with a manifest that left `mode` out switched it to
+proxy mode on the first reconcile, breaking forward authentication for its
+application. A manifest without `mode` is now rejected by the API server.
+
+Before upgrading, add `mode` to every `ProxyProvider` manifest that omits it.
+Write the mode the provider is meant to have, which for an adopted provider is
+the one shown in the authentik UI.
+
+Objects already in the cluster are unaffected by the new rule: the old default
+was stored with them, so they carry `mode: proxy` explicitly. If any of them
+were adopted from a provider that was not in proxy mode, the operator has
+already switched it. Compare each provider's mode in authentik with what you
+intended:
+
+```sh
+kubectl get proxyproviders -A \
+  -o custom-columns=NAMESPACE:.metadata.namespace,NAME:.metadata.name,MODE:.spec.mode,ADOPTED:.status.adopted
+```
+
+---
+
 ## v0.2.0 → v0.3.0
 
 Outpost membership moved from the outpost to the provider, and

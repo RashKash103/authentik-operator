@@ -22,6 +22,7 @@ import (
 	"testing"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
 	authentikv1alpha1 "rka.sh/authentik-operator/api/v1alpha1"
 )
@@ -349,6 +350,42 @@ func TestProxyProviderModeExclusivity(t *testing.T) {
 			assertAdmission(t, c.Create(ctx, obj), tc.wantErr)
 		})
 	}
+}
+
+// TestProxyProviderModeIsRequired proves a manifest that leaves mode out is
+// refused rather than defaulted. A default here once meant that adopting a
+// forward_single provider with mode omitted switched it to proxy mode on the
+// first reconcile, breaking forward auth for the application.
+//
+// The object is built unstructured so the key is genuinely absent, as in a
+// hand-written manifest; the typed client would send an empty string instead,
+// which the enum rejects for a different reason.
+func TestProxyProviderModeIsRequired(t *testing.T) {
+	c := envtestClient(t)
+	ctx := context.Background()
+	ns := newTestNamespace(t, ctx, c, "schema-proxy-mode")
+
+	build := func(name string, mode *string) *unstructured.Unstructured {
+		spec := map[string]any{
+			"connectionRef":     map[string]any{"name": "primary"},
+			"authorizationFlow": map[string]any{"name": "authz"},
+			"invalidationFlow":  map[string]any{"name": "invalidation"},
+			"externalHost":      "https://app.example.com",
+		}
+		if mode != nil {
+			spec["mode"] = *mode
+		}
+		u := &unstructured.Unstructured{Object: map[string]any{"spec": spec}}
+		u.SetGroupVersionKind(authentikv1alpha1.GroupVersion.WithKind("ProxyProvider"))
+		u.SetNamespace(ns)
+		u.SetName(name)
+		return u
+	}
+
+	forwardSingle := "forward_single"
+	assertAdmission(t, c.Create(ctx, build("mode-set", &forwardSingle)), "")
+
+	assertAdmission(t, c.Create(ctx, build("mode-missing", nil)), "mode")
 }
 
 // TestApplicationSlugIsImmutable proves the immutability rule fires.
